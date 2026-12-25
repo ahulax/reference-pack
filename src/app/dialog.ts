@@ -1,0 +1,358 @@
+import { describe } from '../core/describe';
+import { BUY_URL, PRICE, verifyLicense } from '../core/license';
+import type { SortOrder } from '../core/order';
+import type { PackResult } from '../core/pack';
+import type { Source } from '../core/types';
+import { UserError } from '../core/types';
+import type { Progress } from './export';
+import { Cancelled, exportFiles, exportPack } from './export';
+import type { Preset } from './presets';
+import { readPreset, readPresets, writePresets } from './presets';
+import type { Loaded, Origin } from './sources';
+import { loadSources } from './sources';
+
+const PREFS = 'extensions.reference-pack.';
+
+const byId = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string): HTMLElementTagNameMap[K] => {
+	const element = document.getElementById(id);
+	if (element?.localName !== tag) throw new Error(`Missing ${tag} #${id}`);
+	return element as HTMLElementTagNameMap[K];
+};
+
+const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+
+class Dialog {
+	busy = false;
+	private origin: Origin = { kind: 'none' };
+	private loaded: Loaded = { name: '', sources: [], notices: [] };
+	private presets: Map<string, Preset>;
+	private stop: AbortController | null = null;
+	private folder = '';
+
+	constructor(private readonly zotero: ZoteroApi) {
+		this.presets = readPresets(this.pref('presets'));
+		this.fill(readPreset(this.parse(this.pref('last'))));
+		this.showPresets('');
+		this.showLicense();
+		byId('p', 'offer').textContent = `${PRICE}, paid once. Adds a cover, an index with links, bookmarks, a number on every page, splitting by file size and a Word index.`;
+		this.on('button', 'choose', 'click', () => this.choose());
+		this.on('select', 'sort', 'change', () => this.load(this.origin));
+		this.on('input', 'all-files', 'change', () => this.load(this.origin));
+		this.on('button', 'export-files', 'click', async () => {
+			const parent = await this.pick('Choose where to save the numbered files');
+			if (parent) await this.exportFilesTo(parent);
+		});
+		this.on('form', 'pack', 'submit', async () => {
+			const parent = await this.pick('Choose where to save the pack');
+			if (parent) await this.buildTo(parent);
+		});
+		this.on('form', 'unlock', 'submit', () => this.unlock());
+		this.on('button', 'buy', 'click', () => this.zotero.launchURL(BUY_URL));
+		this.on('button', 'cancel', 'click', () => this.cancel());
+		this.on('button', 'reveal', 'click', () => this.zotero.File.reveal(this.folder));
+		this.on('select', 'presets', 'change', () => {
+			const preset = this.presets.get(byId('select', 'presets').value);
+			if (preset) this.fill(preset);
+		});
+		this.on('button', 'save-preset', 'click', () => this.savePreset());
+		this.on('button', 'delete-preset', 'click', () => {
+			if (this.presets.delete(byId('select', 'presets').value)) this.storePresets('');
+		});
+		addEventListener('unload', () => this.cancel());
+	}
+
+	private on<K extends 'button' | 'select' | 'input' | 'form'>(tag: K, id: string, event: string, run: () => unknown): void {
+		byId(tag, id).addEventListener(event, (e) => {
+			e.preventDefault();
+			void Promise.resolve().then(run).catch((error: unknown) => this.fail(error));
+		});
+	}
+
+	private pref(name: string): unknown {
+		return this.zotero.Prefs.get(PREFS + name, true);
+	}
+
+	private setPref(name: string, value: string | boolean): void {
+		this.zotero.Prefs.set(PREFS + name, value, true);
+	}
+
+	private parse(json: unknown): unknown {
+		try {
+			return JSON.parse(typeof json === 'string' ? json : '');
+		} catch {
+			return null;
+		}
+	}
+
+	get unlocked(): boolean {
+		return this.pref('unlocked') === true;
+	}
+
+	private async pick(title: string): Promise<string | null> {
+		const { FilePicker } = ChromeUtils.importESModule('chrome://zotero/content/modules/filePicker.mjs');
+		const picker = new FilePicker();
+		picker.init(window, title, picker.modeGetFolder);
+		return (await picker.show()) === picker.returnOK ? picker.file : null;
+	}
+
+	private async choose(): Promise<void> {
+		const { FilePicker } = ChromeUtils.importESModule('chrome://zotero/content/modules/filePicker.mjs');
+		const picker = new FilePicker();
+		picker.init(window, 'Choose a Word file with Zotero citations', picker.modeOpen);
+		picker.appendFilter('Word documents', '*.docx');
+		if ((await picker.show()) === picker.returnOK) await this.load({ kind: 'document', path: picker.file });
+	}
+
+	/** Shows the sources of a document, a collection or a selection. */
+	async load(origin: Origin): Promise<void> {
+		if (this.busy) return;
+		this.origin = origin;
+		if (origin.kind === 'none') return;
+		this.setBusy(true);
+		byId('section', 'result').hidden = true;
+		byId('p', 'summary').textContent = 'Reading the sources...';
+		byId('label', 'sort-row').hidden = origin.kind === 'document';
+		try {
+			const sort = byId('select', 'sort').value as SortOrder;
+			this.loaded = await loadSources(this.zotero, origin, sort, byId('input', 'all-files').checked);
+			this.showSources();
+		} catch (error) {
+			this.loaded = { name: '', sources: [], notices: [] };
+			this.showSources();
+			byId('p', 'summary').textContent = this.explain(error);
+		} finally {
+			this.setBusy(false);
+		}
+	}
+
+	private showSources(): void {
+		const { name, sources, notices } = this.loaded;
+		const withPdf = sources.filter((source) => source.files.length).length;
+		byId('p', 'summary').textContent = `${name}: ${count(sources.length, 'source')}, ${withPdf} with a PDF, ${sources.length - withPdf} without.`;
+		this.list('notices', notices);
+		const rows = sources.map((source) => {
+			const row = document.createElement('tr');
+			const status = source.problem || (source.files.length > 1 ? count(source.files.length, 'PDF') : 'Ready');
+			for (const text of [String(source.number), describe(source.data), status]) {
+				const cell = document.createElement('td');
+				cell.textContent = text;
+				row.append(cell);
+			}
+			if (source.problem) row.lastElementChild?.classList.add('bad');
+			return row;
+		});
+		byId('tbody', 'rows').replaceChildren(...rows);
+	}
+
+	private list(id: string, texts: string[]): void {
+		byId('ul', id).replaceChildren(
+			...texts.map((text) => {
+				const item = document.createElement('li');
+				item.textContent = text;
+				return item;
+			}),
+		);
+	}
+
+	private setBusy(busy: boolean): void {
+		this.busy = busy;
+		const { sources } = this.loaded;
+		for (const element of document.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('button, input, select')) element.disabled = busy;
+		byId('button', 'export-files').disabled = busy || !sources.length;
+		byId('button', 'build').disabled = busy || !sources.some((source) => source.files.length);
+		byId('button', 'cancel').disabled = false;
+	}
+
+	/** Runs one export with a progress bar and a Cancel button. */
+	private async run(work: (sources: Source[], name: string, progress: Progress, signal: AbortSignal) => Promise<{ folder: string; text: string; notes: string[] }>): Promise<void> {
+		if (this.busy) return;
+		const { sources, name } = this.loaded;
+		this.stop = new AbortController();
+		this.setBusy(true);
+		byId('section', 'result').hidden = true;
+		byId('section', 'working').hidden = false;
+		const progress: Progress = (done, total, text) => {
+			byId('progress', 'progress').value = total ? done / total : 0;
+			byId('span', 'step').textContent = text;
+		};
+		progress(0, 1, 'Starting');
+		try {
+			const { folder, text, notes } = await work(sources, name, progress, this.stop.signal);
+			this.folder = folder;
+			this.showResult(text, notes);
+		} catch (error) {
+			this.fail(error);
+		} finally {
+			this.stop = null;
+			byId('section', 'working').hidden = true;
+			this.setBusy(false);
+		}
+	}
+
+	private showResult(text: string, notes: string[]): void {
+		byId('p', 'result-text').textContent = text;
+		this.list('result-notes', notes);
+		byId('button', 'reveal').hidden = !this.folder;
+		byId('section', 'result').hidden = false;
+	}
+
+	private explain(error: unknown): string {
+		if (error instanceof Cancelled) return 'Cancelled. Nothing was saved.';
+		if (error instanceof UserError) return error.message;
+		this.zotero.logError(error);
+		return `Something went wrong and nothing was saved. Details: ${error instanceof Error ? error.message : String(error)}`;
+	}
+
+	private fail(error: unknown): void {
+		this.folder = '';
+		this.showResult(this.explain(error), []);
+	}
+
+	cancel(): void {
+		this.stop?.abort();
+	}
+
+	async exportFilesTo(parent: string): Promise<void> {
+		await this.run(async (sources, name, progress, signal) => {
+			const folder = await exportFiles(sources, parent, name, progress, signal);
+			const files = sources.reduce((sum, source) => sum + source.files.length, 0);
+			const problems = sources.filter((source) => source.problem).length;
+			return { folder, text: `Saved ${count(files, 'PDF')} and Index.csv.`, notes: problems ? [`${count(problems, 'source')} with a problem. See the list above and Index.csv.`] : [] };
+		});
+	}
+
+	async buildTo(parent: string): Promise<void> {
+		if (!this.unlocked) {
+			this.showLicense();
+			return;
+		}
+		const form = this.read();
+		this.setPref('last', JSON.stringify({ ...form, title: '', subtitle: '' }));
+		await this.run(async (sources, name, progress, signal) => {
+			const options = {
+				title: form.title.trim() || name,
+				subtitle: form.subtitle.trim(),
+				label: form.label.trim(),
+				letter: form.letter,
+				maxBytes: form.limit * 1_000_000,
+				date: new Date().toLocaleDateString('en-US', { dateStyle: 'long' }),
+			};
+			const { folder, result } = await exportPack(this.zotero, sources, parent, name, { options, wordIndex: form.wordIndex }, progress, signal);
+			return { folder, text: this.packText(result), notes: this.packNotes(result) };
+		});
+	}
+
+	private packText({ parts }: PackResult): string {
+		const pages = parts.reduce((sum, part) => sum + part.pages, 0);
+		const size = parts.reduce((sum, part) => sum + part.size, 0) / 1_000_000;
+		return `Saved ${count(parts.length, 'PDF')} with ${count(pages, 'page')} (${size < 10 ? size.toFixed(1) : Math.round(size)} MB).`;
+	}
+
+	private packNotes({ sources, warnings }: PackResult): string[] {
+		return [...sources.filter((source) => source.problem).map((source) => `Source ${source.number}: ${source.problem}.`), ...warnings];
+	}
+
+	private showLicense(): void {
+		byId('form', 'unlock').hidden = this.unlocked;
+		byId('form', 'pack').hidden = !this.unlocked;
+		byId('span', 'paid-tag').textContent = this.unlocked ? 'Unlocked' : PRICE;
+	}
+
+	async unlock(): Promise<void> {
+		const message = byId('p', 'unlock-message');
+		const button = byId('button', 'unlock-button');
+		button.disabled = true;
+		message.textContent = 'Checking the key...';
+		try {
+			const result = await verifyLicense(byId('input', 'key').value, async (url, body) => {
+				const response = await this.zotero.HTTP.request('POST', url, {
+					body,
+					headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+					successCodes: false,
+					responseType: 'text',
+					errorDelayMax: 0,
+					// The key must not appear in the debug log that users share for support.
+					logBodyLength: 0,
+				});
+				if (!response.status) throw new Error('No connection');
+				return { status: response.status, text: response.responseText };
+			});
+			if (result.unlocked) {
+				this.setPref('unlocked', true);
+				// Write it to disk now, so that a crash does not lock the plugin again.
+				Services.prefs.savePrefFile(null);
+			}
+			message.textContent = result.message;
+			if (result.unlocked) {
+				byId('input', 'key').value = '';
+				this.showLicense();
+				this.folder = '';
+				this.showResult(result.message, []);
+			}
+		} finally {
+			button.disabled = false;
+		}
+	}
+
+	private read(): Preset {
+		return {
+			title: byId('input', 'pack-title').value,
+			subtitle: byId('input', 'subtitle').value,
+			label: byId('input', 'label').value,
+			letter: byId('select', 'paper').value === 'letter',
+			limit: Math.min(1000, Math.max(0, Math.floor(Number(byId('input', 'limit').value) || 0))),
+			wordIndex: byId('input', 'word-index').checked,
+		};
+	}
+
+	private fill(preset: Preset): void {
+		byId('input', 'pack-title').value = preset.title;
+		byId('input', 'subtitle').value = preset.subtitle;
+		byId('input', 'label').value = preset.label;
+		byId('select', 'paper').value = preset.letter ? 'letter' : 'a4';
+		byId('input', 'limit').value = preset.limit ? String(preset.limit) : '';
+		byId('input', 'word-index').checked = preset.wordIndex;
+	}
+
+	private savePreset(): void {
+		const name = byId('input', 'preset-name').value.trim() || byId('select', 'presets').value;
+		if (!name) {
+			byId('input', 'preset-name').focus();
+			return;
+		}
+		this.presets.set(name, this.read());
+		this.storePresets(name);
+		byId('input', 'preset-name').value = '';
+	}
+
+	private storePresets(selected: string): void {
+		this.setPref('presets', writePresets(this.presets));
+		this.showPresets(selected);
+	}
+
+	private showPresets(selected: string): void {
+		const select = byId('select', 'presets');
+		select.replaceChildren(
+			...['', ...this.presets.keys()].map((name) => {
+				const option = document.createElement('option');
+				option.value = name;
+				option.textContent = name || 'None';
+				return option;
+			}),
+		);
+		select.value = selected;
+	}
+}
+
+declare global {
+	interface Window {
+		referencePack?: Dialog;
+		arguments?: [{ Zotero: ZoteroApi; source: Origin }];
+	}
+}
+
+const input = window.arguments?.[0];
+if (input) {
+	window.referencePack = new Dialog(input.Zotero);
+	void window.referencePack.load(input.source);
+}
