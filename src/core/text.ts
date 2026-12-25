@@ -3,14 +3,19 @@ import { degrees, rgb } from '@cantoo/pdf-lib';
 
 /** Hebrew, Arabic and similar scripts need shaping that this small layout does not do. */
 const RIGHT_TO_LEFT = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]+(\s+[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]+)*/gu;
-const PIECES = /\s+|[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu;
+/** Lines can break between Chinese characters, but not before a comma or after an opening bracket. */
+const PIECES = /\s+|[（《「『【〔]*[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}][，。、；：？！）》」』】〕”’…]*|[^\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu;
 
 export interface FontFiles {
 	regular: Uint8Array;
 	bold: Uint8Array;
-	/** Fonts of the computer, tried in this order for characters that Noto Sans does not have. */
+	/** Noto Sans SC, for Chinese. It has one weight. */
+	chinese: Uint8Array;
+	/** A font of the computer, for characters that the fonts above do not have. */
 	loadFallback: () => Promise<Uint8Array | null>;
 }
+
+const cleanText = (text: string): string => text.normalize('NFC').replace(/\s/gu, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '');
 
 interface Face {
 	font: PDFFont;
@@ -27,14 +32,14 @@ export interface Placed {
 	angle?: number;
 }
 
-/** Text in Noto Sans, with a font of the computer for characters it does not have. */
+/** Text in Noto Sans, with other fonts for characters it does not have. */
 export class TextWriter {
 	replaced = false;
 
 	private constructor(
 		private readonly regular: Face,
 		private readonly bold: Face,
-		private readonly fallback: Face | null,
+		private readonly others: Face[],
 	) {}
 
 	static async create(pdf: PDFDocument, files: FontFiles, texts: string[]): Promise<TextWriter> {
@@ -44,24 +49,26 @@ export class TextWriter {
 		};
 		const regular = await embed(files.regular);
 		const bold = await embed(files.bold);
-		const missing = texts.some((text) => Array.from(text.replace(RIGHT_TO_LEFT, '')).some((char) => !regular.has.has(char.codePointAt(0) ?? 0)));
-		let fallback: Face | null = null;
-		if (missing) {
+		const others: Face[] = [];
+		// The same clean-up as in "runs", so that only characters that are drawn count.
+		const chars = new Set(Array.from(cleanText(texts.join(' ')).replace(RIGHT_TO_LEFT, ''), (char) => char.codePointAt(0) ?? 0));
+		const missing = (): boolean => [...chars].some((char) => ![regular, ...others].some((face) => face.has.has(char)));
+		if (missing()) others.push(await embed(files.chinese));
+		if (missing()) {
 			try {
 				const bytes = await files.loadFallback();
-				if (bytes) fallback = await embed(bytes);
+				if (bytes) others.push(await embed(bytes));
 			} catch {
-				fallback = null; // Characters are replaced and the user is told.
+				// Characters are replaced and the user is told.
 			}
 		}
-		return new TextWriter(regular, bold, fallback);
+		return new TextWriter(regular, bold, others);
 	}
 
 	private runs(text: string, bold: boolean): { font: PDFFont; text: string }[] {
 		const runs: { font: PDFFont; text: string }[] = [];
 		const face = bold ? this.bold : this.regular;
-		const clean = text.normalize('NFC').replace(/\s/gu, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '');
-		const readable = clean.replace(RIGHT_TO_LEFT, () => {
+		const readable = cleanText(text).replace(RIGHT_TO_LEFT, () => {
 			this.replaced = true;
 			return '[...]';
 		});
@@ -70,7 +77,8 @@ export class TextWriter {
 			let font = face.font;
 			let shown = char;
 			if (!face.has.has(code)) {
-				if (this.fallback?.has.has(code)) font = this.fallback.font;
+				const other = this.others.find((entry) => entry.has.has(code));
+				if (other) font = other.font;
 				else {
 					shown = '?';
 					this.replaced = true;

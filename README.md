@@ -1,5 +1,7 @@
 # Reference Pack for Zotero
 
+[简体中文说明](README-zh.md)
+
 An independent plugin for Zotero. It is not affiliated with or endorsed by Zotero. MIT license.
 
 It takes the sources cited in a Word file, a collection, or selected items, puts them in order, finds the PDFs and lists what is missing. A Word file must be a .docx with live Zotero citations.
@@ -15,6 +17,13 @@ The data in these images is invented.
 - Word file: sources get the numbers of its bibliography, as set by the citation style.
 - If that style is not installed in Zotero, or has no bibliography, they are numbered by first citation.
 - Collection or items: sorted by author, year or title.
+
+## Languages
+
+- The window, the messages and the exported pack are in Simplified Chinese when Zotero is set to Chinese, and in English for every other language.
+- An AI agent wrote the Chinese texts. No native speaker has checked them yet. Corrections are welcome.
+- Chinese titles and names work in both languages. Chinese names are written in full, such as 王小明. In Chinese, sources are sorted by pinyin.
+- The plugin includes the Noto Sans SC font for this, so the download is about 7.6 MB.
 
 ## Free
 
@@ -70,7 +79,7 @@ If the numbers differ from your document, press Refresh in the Zotero tab in Wor
 - Highlights and notes made in Zotero are not in the copies.
 - Links inside an article to its own pages are removed. Web links stay.
 - Hebrew and Arabic titles show as [...] in the PDF index. They are full in the Word index and CSV.
-- Largest test: 250 PDFs, 512 MB, about 5 seconds, with Zotero using up to 1.9 GB of memory, on that Mac.
+- Largest test: 250 PDFs, 512 MB, about 5 seconds, with Zotero using up to 2 GB of memory, on that Mac.
 
 ## Build from source
 

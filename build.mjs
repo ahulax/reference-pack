@@ -28,10 +28,11 @@ const { metafile } = await build({
 const fonts = path.join(root, 'node_modules/@expo-google-fonts/noto-sans');
 await copyFile(path.join(fonts, '400Regular/NotoSans_400Regular.ttf'), path.join(out, 'content/NotoSans-Regular.ttf'));
 await copyFile(path.join(fonts, '700Bold/NotoSans_700Bold.ttf'), path.join(out, 'content/NotoSans-Bold.ttf'));
+await copyFile(path.join(root, 'node_modules/@expo-google-fonts/noto-sans-sc/400Regular/NotoSansSC_400Regular.ttf'), path.join(out, 'content/NotoSansSC-Regular.ttf'));
 
 // License texts of everything that is inside the plugin.
 const packages = new Set(Object.keys(metafile.inputs).flatMap((file) => /^node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(file)?.[1] ?? []));
-packages.add('@expo-google-fonts/noto-sans');
+packages.add('@expo-google-fonts/noto-sans').add('@expo-google-fonts/noto-sans-sc');
 const notices = [];
 for (const name of [...packages].sort()) {
 	const folder = path.join(root, 'node_modules', name);

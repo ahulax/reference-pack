@@ -6,6 +6,11 @@ var chromeHandle = null;
 var menuIDs = [];
 var dialog = null;
 
+const LABELS = {
+	en: { tools: 'Reference Pack...', collection: 'Reference Pack from Collection...', item: 'Reference Pack from Selected Items...' },
+	zh: { tools: 'Reference Pack 文献合集...', collection: '用 Reference Pack 整理此分类...', item: '用 Reference Pack 整理所选条目...' },
+};
+
 function openDialog(source) {
 	if (!source) return;
 	if (dialog && !dialog.closed) {
@@ -52,10 +57,11 @@ async function startup({ rootURI }) {
 	await Zotero.initializationPromise;
 	const startupService = Cc['@mozilla.org/addons/addon-manager-startup;1'].getService(Ci.amIAddonManagerStartup);
 	chromeHandle = startupService.registerChrome(Services.io.newURI(rootURI + 'manifest.json'), [['content', 'reference-pack', rootURI + 'content/']]);
+	const labels = /^zh\b/i.test(Zotero.locale) ? LABELS.zh : LABELS.en;
 	menuIDs = [
-		menu('main/menubar/tools', 'Reference Pack...', () => ({ kind: 'none' })),
-		menu('main/library/collection', 'Reference Pack from Collection...', collectionOf),
-		menu('main/library/item', 'Reference Pack from Selected Items...', regularItems),
+		menu('main/menubar/tools', labels.tools, () => ({ kind: 'none' })),
+		menu('main/library/collection', labels.collection, collectionOf),
+		menu('main/library/item', labels.item, regularItems),
 	].map((entry) => Zotero.MenuManager.registerMenu(entry));
 }
 

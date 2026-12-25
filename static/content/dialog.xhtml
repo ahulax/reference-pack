@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<!-- The texts come from src/core/i18n.ts. -->
+<html xmlns="http://www.w3.org/1999/xhtml">
 <head>
 	<meta charset="utf-8" />
 	<title>Reference Pack</title>
@@ -8,69 +9,69 @@
 </head>
 <body>
 	<section class="bar">
-		<button id="choose" type="button">Choose Word file...</button>
-		<label id="sort-row" hidden="hidden">Order
+		<button id="choose" type="button" data-t="choose"></button>
+		<label id="sort-row" hidden="hidden"><span data-t="order"></span>
 			<select id="sort">
-				<option value="author">Author</option>
-				<option value="year">Year</option>
-				<option value="title">Title</option>
+				<option value="author" data-t="author"></option>
+				<option value="year" data-t="year"></option>
+				<option value="title" data-t="title"></option>
 			</select>
 		</label>
-		<label><input id="all-files" type="checkbox" /> All PDFs of each source</label>
+		<label><input id="all-files" type="checkbox" /> <span data-t="allFiles"></span></label>
 	</section>
-	<p id="summary" role="status">Choose a Word file with Zotero citations. For a collection or selected items, right-click them in Zotero.</p>
+	<p id="summary" role="status" data-t="start"></p>
 	<ul id="notices"></ul>
-	<div id="list" tabindex="0" aria-label="Sources">
+	<div id="list" tabindex="0" data-t-aria-label="sources">
 		<table>
-			<thead><tr><th scope="col">No.</th><th scope="col">Source</th><th scope="col">PDF</th></tr></thead>
+			<thead><tr><th scope="col" data-t="number"></th><th scope="col" data-t="source"></th><th scope="col" data-t="pdf"></th></tr></thead>
 			<tbody id="rows"></tbody>
 		</table>
 	</div>
 	<section class="actions">
 		<div class="free">
-			<h2>Numbered files <span class="tag">Free</span></h2>
-			<p>Copies like 001_Smith_2024.pdf and a list for Excel.</p>
-			<button id="export-files" type="button" disabled="disabled">Export numbered files...</button>
+			<h2><span data-t="files"></span> <span class="tag" data-t="free"></span></h2>
+			<p data-t="filesHelp"></p>
+			<button id="export-files" type="button" disabled="disabled" data-t="exportFiles"></button>
 		</div>
 		<div class="paid">
-			<h2>One PDF with index and page stamps <span class="tag" id="paid-tag"></span></h2>
+			<h2><span data-t="pack"></span> <span class="tag" id="paid-tag"></span></h2>
 			<form id="unlock">
-				<p id="offer"></p>
-				<button id="buy" type="button">Buy a license key</button>
-				<label class="grow">License key <input id="key" type="text" autocomplete="off" spellcheck="false" /></label>
-				<button id="unlock-button" type="submit">Unlock</button>
-				<p class="small">Unlock sends the key to Gumroad once. After that the plugin works offline.</p>
+				<p data-t="offer"></p>
+				<button id="buy" type="button" data-t="buy"></button>
+				<label class="grow"><span data-t="key"></span> <input id="key" type="text" autocomplete="off" spellcheck="false" /></label>
+				<button id="unlock-button" type="submit" data-t="unlock"></button>
+				<p class="small" data-t="unlockHelp"></p>
 				<p id="unlock-message" role="status"></p>
 			</form>
 			<form id="pack" hidden="hidden">
 				<div class="fields">
-					<label class="wide">Title <input id="pack-title" type="text" maxlength="300" /></label>
-					<label class="wide">Line under the title <input id="subtitle" type="text" maxlength="500" /></label>
-					<label>Word in the stamp <input id="label" type="text" maxlength="20" /></label>
-					<label>Paper <select id="paper"><option value="a4">A4</option><option value="letter">US Letter</option></select></label>
-					<label>Split at (MB) <input id="limit" placeholder="One file" type="number" min="1" max="1000" step="1" /></label>
-					<label class="check"><input id="word-index" type="checkbox" /> Add a Word index</label>
+					<label class="wide"><span data-t="packTitle"></span> <input id="pack-title" type="text" maxlength="300" /></label>
+					<label class="wide"><span data-t="subtitle"></span> <input id="subtitle" type="text" maxlength="500" /></label>
+					<label><span data-t="label"></span> <input id="label" type="text" maxlength="20" /></label>
+					<label><span data-t="paper"></span> <select id="paper"><option value="a4">A4</option><option value="letter" data-t="letter"></option></select></label>
+					<label><span data-t="limit"></span> <input id="limit" data-t-placeholder="oneFile" type="number" min="1" max="1000" step="1" /></label>
+					<label class="check"><input id="word-index" type="checkbox" /> <span data-t="wordIndex"></span></label>
 				</div>
 				<div class="bar">
-					<label>Preset <select id="presets"></select></label>
-					<button id="delete-preset" type="button">Delete</button>
-					<input id="preset-name" type="text" maxlength="60" placeholder="New preset name" aria-label="New preset name" />
-					<button id="save-preset" type="button">Save preset</button>
+					<label><span data-t="preset"></span> <select id="presets"></select></label>
+					<button id="delete-preset" type="button" data-t="deletePreset"></button>
+					<input id="preset-name" type="text" maxlength="60" data-t-placeholder="presetName" data-t-aria-label="presetName" />
+					<button id="save-preset" type="button" data-t="savePreset"></button>
 				</div>
-				<button id="build" type="submit" class="main" disabled="disabled">Build PDF pack...</button>
+				<button id="build" type="submit" class="main" disabled="disabled" data-t="build"></button>
 			</form>
 		</div>
 	</section>
 	<section id="working" hidden="hidden">
 		<progress id="progress" max="1" value="0"></progress>
 		<span id="step"></span>
-		<button id="cancel" type="button">Cancel</button>
+		<button id="cancel" type="button" data-t="cancel"></button>
 	</section>
 	<section id="result" role="status" hidden="hidden">
 		<p id="result-text"></p>
 		<ul id="result-notes"></ul>
-		<button id="reveal" type="button">Show the folder</button>
+		<button id="reveal" type="button" data-t="reveal"></button>
 	</section>
-	<script src="chrome://reference-pack/content/dialog.js" defer="defer"></script>
+	<script src="chrome://reference-pack/content/dialog.js"></script>
 </body>
 </html>

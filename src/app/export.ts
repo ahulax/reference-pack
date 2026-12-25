@@ -1,5 +1,6 @@
 import { indexCsv } from '../core/csv';
 import { describe } from '../core/describe';
+import { t } from '../core/i18n';
 import { indexDocx } from '../core/index-docx';
 import { cleanName } from '../core/names';
 import type { PackOptions, PackResult } from '../core/pack';
@@ -34,7 +35,7 @@ async function inNewFolder(parent: string, name: string, work: (folder: string) 
 		}
 	} catch (error) {
 		await remove(draft);
-		if (error instanceof DOMException && /NoSpace|disk/i.test(`${error.name} ${error.message}`)) throw new UserError('The disk is full. Nothing was saved.');
+		if (error instanceof DOMException && /NoSpace|disk/i.test(`${error.name} ${error.message}`)) throw new UserError(t.diskFull);
 		throw error;
 	}
 }
@@ -52,15 +53,17 @@ async function remove(folder: string): Promise<void> {
 	}
 }
 
+const folderName = (name: string): string => cleanName(name, 100) || t.untitledFile;
+
 export async function exportFiles(sources: Source[], parent: string, name: string, progress: Progress, signal: AbortSignal): Promise<string> {
 	const files = sources.flatMap((source) => source.files);
-	return inNewFolder(parent, cleanName(`${name} - numbered files`, 120), async (folder) => {
+	return inNewFolder(parent, t.filesFolder(folderName(name)), async (folder) => {
 		for (const [i, file] of files.entries()) {
 			if (signal.aborted) throw new Cancelled();
-			progress(i, files.length, `Copying ${file.name}`);
+			progress(i, files.length, t.copying(file.name));
 			await IOUtils.copy(file.path, PathUtils.join(folder, file.name));
 		}
-		await IOUtils.writeUTF8(PathUtils.join(folder, 'Index.csv'), indexCsv(sources));
+		await IOUtils.writeUTF8(PathUtils.join(folder, t.csvFile), indexCsv(sources));
 		if (signal.aborted) throw new Cancelled();
 	});
 }
@@ -93,7 +96,7 @@ function runWorker(request: PackRequest, progress: Progress, signal: AbortSignal
 		});
 		worker.addEventListener('error', (event) => {
 			stop();
-			reject(new Error(event.message || 'The PDF worker stopped.'));
+			reject(new Error(event.message || t.workerStopped));
 		});
 		worker.postMessage(request);
 	});
@@ -105,10 +108,10 @@ export interface PackSettings {
 }
 
 export async function exportPack(zotero: ZoteroApi, sources: Source[], parent: string, name: string, { options, wordIndex }: PackSettings, progress: Progress, signal: AbortSignal): Promise<{ folder: string; result: PackResult }> {
-	const [regular, bold] = await Promise.all([loadFont('NotoSans-Regular.ttf'), loadFont('NotoSans-Bold.ttf')]);
+	const [regular, bold, chinese] = await Promise.all([loadFont('NotoSans-Regular.ttf'), loadFont('NotoSans-Bold.ttf'), loadFont('NotoSansSC-Regular.ttf')]);
 	const fallbackFonts = zotero.isMac ? FALLBACK_FONTS.mac : zotero.isWin ? FALLBACK_FONTS.win : FALLBACK_FONTS.other;
 	let result: PackResult | null = null;
-	const folder = await inNewFolder(parent, cleanName(`${name} - reference pack`, 120), async (draft) => {
+	const folder = await inNewFolder(parent, t.packFolder(folderName(name)), async (draft) => {
 		if (signal.aborted) throw new Cancelled();
 		const list = sources.map((source) => ({
 			number: source.number,
@@ -116,11 +119,11 @@ export async function exportPack(zotero: ZoteroApi, sources: Source[], parent: s
 			files: source.files.map(({ path, size }) => ({ path, size })),
 			problem: source.problem,
 		}));
-		result = await runWorker({ sources: list, options, folder: draft, regular, bold, fallbackFonts }, progress, signal);
-		if (!result.parts.length) throw new UserError('None of the PDFs could be used, so no pack was made.');
+		result = await runWorker({ sources: list, options, folder: draft, regular, bold, chinese, fallbackFonts }, progress, signal);
+		if (!result.parts.length) throw new UserError(t.nothingUsable);
 		if (wordIndex) {
 			const { title, subtitle, letter } = options;
-			await IOUtils.write(PathUtils.join(draft, 'Index.docx'), indexDocx(sources, result.sources, { title, subtitle, letter, parts: result.parts.length }));
+			await IOUtils.write(PathUtils.join(draft, t.docxFile), indexDocx(sources, result.sources, { title, subtitle, letter, parts: result.parts.length }));
 		}
 		if (signal.aborted) throw new Cancelled();
 	});

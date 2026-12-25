@@ -1,5 +1,7 @@
 import { describe } from '../core/describe';
-import { BUY_URL, PRICE, verifyLicense } from '../core/license';
+import type { Language } from '../core/i18n';
+import { languageOf, setLanguage, t } from '../core/i18n';
+import { BUY_URL, verifyLicense } from '../core/license';
 import type { SortOrder } from '../core/order';
 import type { PackResult } from '../core/pack';
 import type { Source } from '../core/types';
@@ -19,7 +21,19 @@ const byId = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string): HTMLEl
 	return element as HTMLElementTagNameMap[K];
 };
 
-const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
+/** Fills in the fixed texts. "data-t" is the text of an element, "data-t-placeholder" and so on are attributes. */
+function showTexts(): void {
+	document.documentElement.lang = t.htmlLang;
+	const text = (key: string | null): string => {
+		const found = (t.window as Record<string, string>)[key ?? ''];
+		if (found === undefined) throw new Error(`Missing text ${key}`);
+		return found;
+	};
+	for (const element of document.querySelectorAll('[data-t]')) element.textContent = text(element.getAttribute('data-t'));
+	for (const name of ['placeholder', 'aria-label']) {
+		for (const element of document.querySelectorAll(`[data-t-${name}]`)) element.setAttribute(name, text(element.getAttribute(`data-t-${name}`)));
+	}
+}
 
 class Dialog {
 	busy = false;
@@ -29,21 +43,24 @@ class Dialog {
 	private stop: AbortController | null = null;
 	private folder = '';
 
-	constructor(private readonly zotero: ZoteroApi) {
+	constructor(
+		private readonly zotero: ZoteroApi,
+		private readonly language: Language,
+	) {
+		showTexts();
 		this.presets = readPresets(this.pref('presets'));
 		this.fill(readPreset(this.parse(this.pref('last'))));
 		this.showPresets('');
 		this.showLicense();
-		byId('p', 'offer').textContent = `${PRICE}, paid once. Adds a cover, an index with links, bookmarks, a number on every page, splitting by file size and a Word index.`;
 		this.on('button', 'choose', 'click', () => this.choose());
 		this.on('select', 'sort', 'change', () => this.load(this.origin));
 		this.on('input', 'all-files', 'change', () => this.load(this.origin));
 		this.on('button', 'export-files', 'click', async () => {
-			const parent = await this.pick('Choose where to save the numbered files');
+			const parent = await this.pick(t.pickFilesFolder);
 			if (parent) await this.exportFilesTo(parent);
 		});
 		this.on('form', 'pack', 'submit', async () => {
-			const parent = await this.pick('Choose where to save the pack');
+			const parent = await this.pick(t.pickPackFolder);
 			if (parent) await this.buildTo(parent);
 		});
 		this.on('form', 'unlock', 'submit', () => this.unlock());
@@ -98,8 +115,8 @@ class Dialog {
 	private async choose(): Promise<void> {
 		const { FilePicker } = ChromeUtils.importESModule('chrome://zotero/content/modules/filePicker.mjs');
 		const picker = new FilePicker();
-		picker.init(window, 'Choose a Word file with Zotero citations', picker.modeOpen);
-		picker.appendFilter('Word documents', '*.docx');
+		picker.init(window, t.pickDocument, picker.modeOpen);
+		picker.appendFilter(t.wordDocuments, '*.docx');
 		if ((await picker.show()) === picker.returnOK) await this.load({ kind: 'document', path: picker.file });
 	}
 
@@ -110,7 +127,7 @@ class Dialog {
 		if (origin.kind === 'none') return;
 		this.setBusy(true);
 		byId('section', 'result').hidden = true;
-		byId('p', 'summary').textContent = 'Reading the sources...';
+		byId('p', 'summary').textContent = t.reading;
 		byId('label', 'sort-row').hidden = origin.kind === 'document';
 		try {
 			const sort = byId('select', 'sort').value as SortOrder;
@@ -128,11 +145,11 @@ class Dialog {
 	private showSources(): void {
 		const { name, sources, notices } = this.loaded;
 		const withPdf = sources.filter((source) => source.files.length).length;
-		byId('p', 'summary').textContent = `${name}: ${count(sources.length, 'source')}, ${withPdf} with a PDF, ${sources.length - withPdf} without.`;
+		byId('p', 'summary').textContent = t.summary(name, sources.length, withPdf);
 		this.list('notices', notices);
 		const rows = sources.map((source) => {
 			const row = document.createElement('tr');
-			const status = source.problem || (source.files.length > 1 ? count(source.files.length, 'PDF') : 'Ready');
+			const status = source.problem || (source.files.length > 1 ? t.severalFiles(source.files.length) : t.ready);
 			for (const text of [String(source.number), describe(source.data), status]) {
 				const cell = document.createElement('td');
 				cell.textContent = text;
@@ -175,7 +192,7 @@ class Dialog {
 			byId('progress', 'progress').value = total ? done / total : 0;
 			byId('span', 'step').textContent = text;
 		};
-		progress(0, 1, 'Starting');
+		progress(0, 1, t.starting);
 		try {
 			const { folder, text, notes } = await work(sources, name, progress, this.stop.signal);
 			this.folder = folder;
@@ -197,10 +214,10 @@ class Dialog {
 	}
 
 	private explain(error: unknown): string {
-		if (error instanceof Cancelled) return 'Cancelled. Nothing was saved.';
+		if (error instanceof Cancelled) return t.cancelled;
 		if (error instanceof UserError) return error.message;
 		this.zotero.logError(error);
-		return `Something went wrong and nothing was saved. Details: ${error instanceof Error ? error.message : String(error)}`;
+		return t.failed(error instanceof Error ? error.message : String(error));
 	}
 
 	private fail(error: unknown): void {
@@ -217,7 +234,7 @@ class Dialog {
 			const folder = await exportFiles(sources, parent, name, progress, signal);
 			const files = sources.reduce((sum, source) => sum + source.files.length, 0);
 			const problems = sources.filter((source) => source.problem).length;
-			return { folder, text: `Saved ${count(files, 'PDF')} and Index.csv.`, notes: problems ? [`${count(problems, 'source')} with a problem. See the list above and Index.csv.`] : [] };
+			return { folder, text: t.savedFiles(files), notes: problems ? [t.problemsInFiles(problems)] : [] };
 		});
 	}
 
@@ -235,7 +252,8 @@ class Dialog {
 				label: form.label.trim(),
 				letter: form.letter,
 				maxBytes: form.limit * 1_000_000,
-				date: new Date().toLocaleDateString('en-US', { dateStyle: 'long' }),
+				date: new Date().toLocaleDateString(t.date, { dateStyle: 'long' }),
+				language: this.language,
 			};
 			const { folder, result } = await exportPack(this.zotero, sources, parent, name, { options, wordIndex: form.wordIndex }, progress, signal);
 			return { folder, text: this.packText(result), notes: this.packNotes(result) };
@@ -245,24 +263,24 @@ class Dialog {
 	private packText({ parts }: PackResult): string {
 		const pages = parts.reduce((sum, part) => sum + part.pages, 0);
 		const size = parts.reduce((sum, part) => sum + part.size, 0) / 1_000_000;
-		return `Saved ${count(parts.length, 'PDF')} with ${count(pages, 'page')} (${size < 10 ? size.toFixed(1) : Math.round(size)} MB).`;
+		return t.savedPack(parts.length, pages, size < 10 ? size.toFixed(1) : String(Math.round(size)));
 	}
 
 	private packNotes({ sources, warnings }: PackResult): string[] {
-		return [...sources.filter((source) => source.problem).map((source) => `Source ${source.number}: ${source.problem}.`), ...warnings];
+		return [...sources.filter((source) => source.problem).map((source) => t.sourceProblem(source.number, source.problem)), ...warnings];
 	}
 
 	private showLicense(): void {
 		byId('form', 'unlock').hidden = this.unlocked;
 		byId('form', 'pack').hidden = !this.unlocked;
-		byId('span', 'paid-tag').textContent = this.unlocked ? 'Unlocked' : PRICE;
+		byId('span', 'paid-tag').textContent = this.unlocked ? t.unlocked : t.price;
 	}
 
 	async unlock(): Promise<void> {
 		const message = byId('p', 'unlock-message');
 		const button = byId('button', 'unlock-button');
 		button.disabled = true;
-		message.textContent = 'Checking the key...';
+		message.textContent = t.checkingKey;
 		try {
 			const result = await verifyLicense(byId('input', 'key').value, async (url, body) => {
 				const response = await this.zotero.HTTP.request('POST', url, {
@@ -336,7 +354,7 @@ class Dialog {
 			...['', ...this.presets.keys()].map((name) => {
 				const option = document.createElement('option');
 				option.value = name;
-				option.textContent = name || 'None';
+				option.textContent = name || t.noPreset;
 				return option;
 			}),
 		);
@@ -353,6 +371,8 @@ declare global {
 
 const input = window.arguments?.[0];
 if (input) {
-	window.referencePack = new Dialog(input.Zotero);
+	const language = languageOf(input.Zotero.locale);
+	setLanguage(language);
+	window.referencePack = new Dialog(input.Zotero, language);
 	void window.referencePack.load(input.source);
 }

@@ -1,4 +1,5 @@
 import { authorsOf, publishedIn, titleOf, yearOf } from './describe';
+import { t } from './i18n';
 import type { Source } from './types';
 
 function cell(value: string): string {
@@ -9,7 +10,7 @@ function cell(value: string): string {
 
 /** The index for the numbered files. Starts with a byte order mark, so that Excel reads accents correctly. */
 export function indexCsv(sources: Source[]): string {
-	const rows = [['No.', 'Authors', 'Year', 'Title', 'Published in', 'DOI', 'File', 'Note']];
+	const rows = [t.csvHead];
 	for (const { number, data, files, problem } of sources) {
 		const names = files.map((file) => file.name).join('; ');
 		rows.push([String(number), authorsOf(data), yearOf(data), titleOf(data), publishedIn(data), data.DOI ?? '', names, problem]);

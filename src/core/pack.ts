@@ -1,5 +1,7 @@
 import type { PDFPage } from '@cantoo/pdf-lib';
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef, rgb } from '@cantoo/pdf-lib';
+import type { Language } from './i18n';
+import { t } from './i18n';
 import type { FontFiles } from './text';
 import { TextWriter } from './text';
 import { planParts } from './split';
@@ -13,6 +15,7 @@ export interface PackOptions {
 	/** Largest size of one PDF in bytes. 0 means one file. */
 	maxBytes: number;
 	date: string;
+	language: Language;
 }
 
 export interface PackSource {
@@ -66,8 +69,6 @@ class Unusable extends Error {
 	}
 }
 
-const DAMAGED = 'The PDF is damaged and was left out';
-
 /** A download that stopped early has no end marker, or is shorter than its own header says. */
 function isCut(bytes: Uint8Array): boolean {
 	const text = (from: number, to: number): string => String.fromCharCode(...bytes.subarray(Math.max(0, from), to));
@@ -79,24 +80,24 @@ function isCut(bytes: Uint8Array): boolean {
 
 /** Opens a PDF and says why it cannot go into the pack. */
 async function open(bytes: Uint8Array): Promise<{ pdf: PDFDocument } | { problem: string }> {
-	if (isCut(bytes)) return { problem: DAMAGED };
+	if (isCut(bytes)) return { problem: t.pack.damagedPdf };
 	try {
 		const pdf = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false, parseSpeed: Infinity });
-		if (pdf.isEncrypted) return { problem: 'The PDF is protected and was left out. Send the numbered copy with the pack' };
+		if (pdf.isEncrypted) return { problem: t.pack.protectedPdf };
 		const pages = pdf.getPages();
-		if (!pages.length) return { problem: DAMAGED };
+		if (!pages.length) return { problem: t.pack.damagedPdf };
 		for (const page of pages) {
 			const { width, height } = page.getMediaBox();
-			if (!(width > 0 && height > 0)) return { problem: DAMAGED };
+			if (!(width > 0 && height > 0)) return { problem: t.pack.damagedPdf };
 			// A page whose text is gone would be an empty page in the pack.
 			const contents = page.node.get(PDFName.of('Contents'));
 			const list = pdf.context.lookup(contents);
 			const pieces = list instanceof PDFArray ? list.asArray() : contents ? [contents] : [];
-			if (pieces.some((piece) => !pdf.context.lookup(piece))) return { problem: DAMAGED };
+			if (pieces.some((piece) => !pdf.context.lookup(piece))) return { problem: t.pack.damagedPdf };
 		}
 		return { pdf };
 	} catch {
-		return { problem: DAMAGED };
+		return { problem: t.pack.damagedPdf };
 	}
 }
 
@@ -178,7 +179,7 @@ interface Layout {
 
 const paper = (letter: boolean): [number, number] => (letter ? [612, 792] : [595.28, 841.89]);
 
-function layOut(writer: TextWriter, sources: PackSource[], missing: PackSource[], options: PackOptions): Layout {
+function layOut(writer: TextWriter, sources: PackSource[], missing: PackSource[], options: PackOptions, parts: number): Layout {
 	const [width, height] = paper(options.letter);
 	const pages = (list: PackSource[], text: (source: PackSource) => string, textWidth: number): IndexRow[][] => {
 		const result: IndexRow[][] = [];
@@ -196,8 +197,8 @@ function layOut(writer: TextWriter, sources: PackSource[], missing: PackSource[]
 		return result;
 	};
 	return {
-		indexPages: pages(sources, (source) => source.text, width - MARGIN * 2 - 40 - 90),
-		missingPages: pages(missing, (source) => `${source.text} ${source.problem}.`, width - MARGIN * 2 - 40),
+		indexPages: pages(sources, (source) => source.text, width - MARGIN * 2 - 40 - t.pack.placeWidth(parts)),
+		missingPages: pages(missing, (source) => t.pack.listed(source.text, source.problem), width - MARGIN * 2 - 40),
 	};
 }
 
@@ -241,12 +242,12 @@ export async function buildPack(sources: PackSource[], options: PackOptions, fon
 	const pageCounts = new Map<string, number>();
 	for (const source of sources) {
 		for (const { path } of source.files) {
-			io.progress(done++, total, `Checking source ${source.number}`);
+			io.progress(done++, total, t.pack.checking(source.number));
 			let bytes: Uint8Array;
 			try {
 				bytes = await io.read(path);
 			} catch {
-				problems.set(path, 'The PDF could not be opened');
+				problems.set(path, t.pack.missingPdf);
 				continue;
 			}
 			const result = await open(bytes);
@@ -261,7 +262,7 @@ export async function buildPack(sources: PackSource[], options: PackOptions, fon
 		} catch (error) {
 			// A file can look fine at first and still fail while its pages are copied. Leave it out and start again.
 			if (!(error instanceof Unusable) || problems.has(error.path)) throw error;
-			problems.set(error.path, DAMAGED);
+			problems.set(error.path, t.pack.damagedPdf);
 			done = fileCount;
 		}
 	}
@@ -273,7 +274,7 @@ export async function buildPack(sources: PackSource[], options: PackOptions, fon
 			const good = source.files.filter(({ path }) => !problems.has(path));
 			const files = good.map(({ path }) => ({ path, pages: pageCounts.get(path) ?? 0 }));
 			const reasons = source.files.map(({ path }) => problems.get(path)).filter((text): text is string => text !== undefined);
-			const problem = source.problem || [...new Set(reasons)].join('. ');
+			const problem = source.problem || t.pack.problems([...new Set(reasons)]);
 			if (problem) missing.push({ ...source, problem });
 			if (!files.length) continue;
 			units.push({
@@ -287,7 +288,8 @@ export async function buildPack(sources: PackSource[], options: PackOptions, fon
 
 		const limit = Math.min(options.maxBytes || SAFE_BYTES, SAFE_BYTES);
 		const plan = planParts(units.map((unit) => unit.size), Math.max(1, limit - RESERVE)).map((part) => part.map((i) => units[i] as Unit));
-		const texts = [options.title, options.subtitle, options.label, ...sources.map((source) => source.text)];
+		// Every text that will be drawn, so that the right fonts are ready.
+		const texts = [options.title, options.subtitle, options.label, options.date, ...sources.map((source) => source.text), ...missing.map((source) => source.problem), ...Object.values(t.pack).map((text) => (typeof text === 'function' ? '' : String(text))), t.pack.stamp('', 1, 1), t.pack.part(1, 1), t.pack.facts(1, 1), t.pack.problemFacts(1), t.pack.place(1, 2, 1)];
 		const warnings = new Set<string>();
 		const result: PackResult = { parts: [], sources: [], warnings: [] };
 		const places = new Map<number, PackedSource>();
@@ -296,7 +298,7 @@ export async function buildPack(sources: PackSource[], options: PackOptions, fon
 			const pdf = await PDFDocument.create({ updateMetadata: false });
 			pdf.registerFontkit(fontkit);
 			const writer = await TextWriter.create(pdf, fonts, texts);
-			const layout = layOut(writer, sources, missing, options);
+			const layout = layOut(writer, sources, missing, options, plan.length);
 			// The first pages are the same length in every part, so all page numbers are known now.
 			const front = 1 + layout.indexPages.length + layout.missingPages.length;
 			if (partIndex === 0) {
@@ -312,15 +314,15 @@ export async function buildPack(sources: PackSource[], options: PackOptions, fon
 			const size = paper(options.letter);
 			const frontPages = Array.from({ length: front }, () => pdf.addPage(size));
 			const outline: { title: string; page: PDFPage }[] = [
-				{ title: 'Cover', page: frontPages[0] as PDFPage },
-				{ title: 'Index', page: frontPages[1] as PDFPage },
+				{ title: t.pack.cover, page: frontPages[0] as PDFPage },
+				{ title: t.pack.index, page: frontPages[1] as PDFPage },
 			];
-			if (layout.missingPages.length) outline.push({ title: 'Sources with a problem', page: frontPages[1 + layout.indexPages.length] as PDFPage });
+			if (layout.missingPages.length) outline.push({ title: t.pack.problemList, page: frontPages[1 + layout.indexPages.length] as PDFPage });
 
 			const starts = new Map<number, PDFPage>();
 			for (const { source, files } of part) {
 				for (const { path } of files) {
-					io.progress(Math.min(done++, total - 1), total, `Adding source ${source.number}`);
+					io.progress(Math.min(done++, total - 1), total, t.pack.adding(source.number));
 					try {
 						const opened = await open(await io.read(path));
 						if (!('pdf' in opened)) throw new Unusable(path);
@@ -328,7 +330,7 @@ export async function buildPack(sources: PackSource[], options: PackOptions, fon
 						const copies = await pdf.copyPages(opened.pdf, opened.pdf.getPageIndices());
 						for (const page of copies) {
 							pdf.addPage(page);
-							stampPage(page, writer, `${options.label} ${source.number} | page ${pdf.getPageCount()}`.trim());
+							stampPage(page, writer, t.pack.stamp(options.label, source.number, pdf.getPageCount()));
 							if (!starts.has(source.number)) {
 								starts.set(source.number, page);
 								outline.push({ title: `${source.number}. ${shorten(source.text, 90)}`, page });
@@ -341,17 +343,17 @@ export async function buildPack(sources: PackSource[], options: PackOptions, fon
 			}
 			drawFront(frontPages, writer, layout, { sources, missing, places, starts, part: partIndex + 1, parts: plan.length, packed: units.length }, options);
 			addOutline(pdf, outline);
-			pdf.setTitle(plan.length > 1 ? `${options.title}, part ${partIndex + 1} of ${plan.length}` : options.title);
+			pdf.setTitle(t.pack.documentTitle(options.title, partIndex + 1, plan.length));
 			pdf.setProducer('Reference Pack for Zotero');
-			io.progress(Math.min(done, total - 1), total, plan.length > 1 ? `Saving part ${partIndex + 1} of ${plan.length}` : 'Saving the pack');
+			io.progress(Math.min(done, total - 1), total, t.pack.saving(partIndex + 1, plan.length));
 			const bytes = await pdf.save({ objectsPerTick: Infinity, addDefaultPage: false, updateFieldAppearances: false });
-			const name = plan.length > 1 ? `Reference pack, part ${partIndex + 1} of ${plan.length}.pdf` : 'Reference pack.pdf';
+			const name = t.pack.fileName(partIndex + 1, plan.length);
 			await io.write(name, bytes);
 			result.parts.push({ name, size: bytes.length, pages: pdf.getPageCount() });
 			if (options.maxBytes && bytes.length > options.maxBytes) {
-				warnings.add(part.length > 1 ? `Part ${partIndex + 1} is a little larger than your limit. Choose a smaller limit and try again.` : `Source ${part[0]?.source.number ?? ''} alone is larger than your limit.`);
+				warnings.add(part.length > 1 ? t.pack.partTooLarge(partIndex + 1) : t.pack.sourceTooLarge(part[0]?.source.number ?? 0));
 			}
-			if (writer.replaced) warnings.add('Some letters cannot be shown in the PDF index. The Word index has the full text.');
+			if (writer.replaced) warnings.add(t.pack.lettersMissing);
 		}
 		result.sources = sources.map(({ number, problem }) => places.get(number) ?? { number, part: 0, page: 0, pages: 0, problem: missing.find((entry) => entry.number === number)?.problem ?? problem });
 		result.warnings = [...warnings];
@@ -386,9 +388,9 @@ function drawFront(pages: PDFPage[], writer: TextWriter, layout: Layout, data: F
 	y -= 16;
 	const withProblem = data.missing.length;
 	const facts = [
-		data.parts > 1 ? `Part ${data.part} of ${data.parts}` : '',
-		`Sources: ${data.sources.length}. With a PDF in this pack: ${data.packed}.`,
-		withProblem ? `With a problem: ${withProblem}. See the list after the index.` : '',
+		data.parts > 1 ? t.pack.part(data.part, data.parts) : '',
+		t.pack.facts(data.sources.length, data.packed),
+		withProblem ? t.pack.problemFacts(withProblem) : '',
 		options.date,
 	];
 	for (const fact of facts.filter(Boolean)) {
@@ -413,13 +415,12 @@ function drawFront(pages: PDFPage[], writer: TextWriter, layout: Layout, data: F
 	};
 	const place = (source: PackSource): string => {
 		const found = data.places.get(source.number);
-		if (!found) return 'not included';
-		return data.parts > 1 ? `part ${found.part}, p. ${found.page}` : `p. ${found.page}`;
+		return found ? t.pack.place(found.part, data.parts, found.page) : t.pack.noPlace;
 	};
 	layout.indexPages.forEach((rows, i) => {
-		list(rows, pages[1 + i] as PDFPage, i ? 'Index, continued' : 'Index', place);
+		list(rows, pages[1 + i] as PDFPage, i ? t.pack.indexMore : t.pack.index, place);
 	});
 	layout.missingPages.forEach((rows, i) => {
-		list(rows, pages[1 + layout.indexPages.length + i] as PDFPage, i ? 'Sources with a problem, continued' : 'Sources with a problem', null);
+		list(rows, pages[1 + layout.indexPages.length + i] as PDFPage, i ? t.pack.problemListMore : t.pack.problemList, null);
 	});
 }

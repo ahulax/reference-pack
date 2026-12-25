@@ -87,10 +87,10 @@ export async function removeFolder(folder) {
 }
 
 /**
- * app: path of Zotero.app. folder: an empty folder or one from an earlier start. online: allow internet access.
+ * app: path of Zotero.app. folder: an empty folder or one from an earlier start. online: allow internet access. language: the language of Zotero.
  * Gives { version, run, stop, messages }. run(fn, args) runs a function inside Zotero and returns its value.
  */
-export async function startZotero({ app, folder, xpi, online = false, env = {} }) {
+export async function startZotero({ app, folder, xpi, online = false, env = {}, language = 'en-US' }) {
 	await mkdir(folder, { recursive: true });
 	const base = await realpath(folder);
 	const at = (...parts) => path.join(base, ...parts);
@@ -100,7 +100,7 @@ export async function startZotero({ app, folder, xpi, online = false, env = {} }
 	await writeFile(at('driver/bootstrap.js'), driver(base));
 	await writeFile(at('profile/extensions/driver@test'), at('driver'));
 	await copyFile(xpi, at('profile/extensions/reference-pack@paperworktools.xpi'));
-	await writeFile(at('profile/user.js'), Object.entries(PREFS).map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});\n`).join(''));
+	await writeFile(at('profile/user.js'), Object.entries({ ...PREFS, 'intl.locale.requested': language }).map(([name, value]) => `user_pref(${JSON.stringify(name)}, ${JSON.stringify(value)});\n`).join(''));
 	const home = await realpath(homedir());
 	const rules = ['(version 1)', '(allow default)', `(deny file-write* (subpath ${JSON.stringify(home)}))`, `(deny file-read* (subpath ${JSON.stringify(path.join(home, 'Zotero'))}) (subpath ${JSON.stringify(path.join(home, 'Library/Application Support/Zotero'))}))`];
 	if (!online) rules.push('(deny network-outbound (remote ip "*:*"))', '(allow network-outbound (remote ip "localhost:*"))');

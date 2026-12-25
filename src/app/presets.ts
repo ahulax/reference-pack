@@ -1,3 +1,5 @@
+import { t } from '../core/i18n';
+
 export interface Preset {
 	title: string;
 	subtitle: string;
@@ -7,12 +9,12 @@ export interface Preset {
 	wordIndex: boolean;
 }
 
-export const DEFAULTS: Preset = { title: '', subtitle: '', label: 'Ref', letter: false, limit: 0, wordIndex: true };
+export const defaults = (): Preset => ({ title: '', subtitle: '', label: t.pack.label, letter: false, limit: 0, wordIndex: true });
 
 /** Reads one preset and ignores anything that does not have the right type. */
 export function readPreset(value: unknown): Preset {
 	const from = (typeof value === 'object' && value !== null ? value : {}) as Partial<Record<keyof Preset, unknown>>;
-	const text = (key: 'title' | 'subtitle' | 'label'): string => (typeof from[key] === 'string' ? from[key] : DEFAULTS[key]);
+	const text = (key: 'title' | 'subtitle' | 'label'): string => (typeof from[key] === 'string' ? from[key] : defaults()[key]);
 	return {
 		title: text('title'),
 		subtitle: text('subtitle'),

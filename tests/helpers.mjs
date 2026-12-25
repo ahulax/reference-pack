@@ -21,6 +21,7 @@ const noto = (name) => readFile(path.join(root, 'node_modules/@expo-google-fonts
 export const fonts = {
 	regular: new Uint8Array(await noto('400Regular/NotoSans_400Regular.ttf')),
 	bold: new Uint8Array(await noto('700Bold/NotoSans_700Bold.ttf')),
+	chinese: new Uint8Array(await readFile(path.join(root, 'node_modules/@expo-google-fonts/noto-sans-sc/400Regular/NotoSansSC_400Regular.ttf'))),
 	loadFallback: async () => null,
 };
 
@@ -111,7 +112,7 @@ export async function inspect(bytes) {
 	return result;
 }
 
-export const options = (changes = {}) => ({ title: 'Test pack', subtitle: 'Invented sources', label: 'Ref', letter: false, maxBytes: 0, date: '2026-12-25', ...changes });
+export const options = (changes = {}) => ({ title: 'Test pack', subtitle: 'Invented sources', label: 'Ref', letter: false, maxBytes: 0, date: '2026-12-25', language: 'en', ...changes });
 
 /** Builds a pack from files in memory. files: { name: bytes }. */
 export async function pack(sources, files, changes = {}, fontFiles = fonts) {

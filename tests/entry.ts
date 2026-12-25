@@ -1,4 +1,5 @@
 export * from '../src/core/types';
+export { languageOf, setLanguage } from '../src/core/i18n';
 export * from '../src/core/docx-read';
 export * from '../src/core/order';
 export * from '../src/core/describe';

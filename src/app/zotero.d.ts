@@ -31,6 +31,8 @@ declare interface ZoteroStyle {
 }
 
 declare interface ZoteroApi {
+	/** For example "en-US" or "zh-CN". */
+	locale: string;
 	isMac: boolean;
 	isWin: boolean;
 	Items: { getAsync(ids: number[]): Promise<ZoteroItem[]>; loadDataTypes(items: ZoteroItem[]): Promise<void> };

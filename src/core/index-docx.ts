@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe } from './describe';
+import { t } from './i18n';
 import type { PackedSource } from './pack';
 import type { Source } from './types';
 
@@ -17,7 +18,7 @@ function escape(text: string): string {
 }
 
 function paragraph(text: string, { size = 20, bold = false, after = 0 } = {}): string {
-	const props = `<w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>${bold ? '<w:b/>' : ''}<w:sz w:val="${size}"/></w:rPr>`;
+	const props = `<w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="Microsoft YaHei" w:hAnsi="Calibri" w:cs="Calibri"/>${bold ? '<w:b/>' : ''}<w:sz w:val="${size}"/></w:rPr>`;
 	return `<w:p><w:pPr><w:spacing w:before="0" w:after="${after}"/></w:pPr><w:r>${props}<w:t xml:space="preserve">${escape(text)}</w:t></w:r></w:p>`;
 }
 
@@ -55,8 +56,7 @@ export function indexDocx(sources: Source[], packed: PackedSource[], { title, su
 	const places = new Map(packed.map((source) => [source.number, source]));
 	const rows = sources.map((source) => {
 		const place = places.get(source.number);
-		const page = place?.page ? `page ${place.page}` : '';
-		const where = page ? (parts > 1 ? `Part ${place?.part ?? 1}, ${page}` : page.replace('p', 'P')) : 'Not in the pack';
+		const where = place?.page ? t.docxPlace(place.part, parts, place.page) : t.docxNoPlace;
 		return row([String(source.number), describe(source.data), where, place?.problem ?? source.problem]);
 	});
 	const size = letter ? 'w:w="12240" w:h="15840"' : 'w:w="11906" w:h="16838"';
@@ -64,7 +64,7 @@ export function indexDocx(sources: Source[], packed: PackedSource[], { title, su
 		paragraph(title, { size: 32, bold: true, after: 80 }),
 		subtitle ? paragraph(subtitle, { size: 22, after: 200 }) : '',
 		`<w:tbl>${tableHead()}`,
-		row(['No.', 'Source', 'Where', 'Note'], true),
+		row(t.docxHead, true),
 		...rows,
 		`</w:tbl><w:p/><w:sectPr><w:pgSz ${size}/><w:pgMar w:top="1200" w:right="1200" w:bottom="1200" w:left="1200" w:header="700" w:footer="700" w:gutter="0"/></w:sectPr>`,
 	].join('');

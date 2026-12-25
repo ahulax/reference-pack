@@ -1,3 +1,4 @@
+import { t } from '../core/i18n';
 import { fileName } from '../core/names';
 import { readDocument } from '../core/docx-read';
 import type { SortOrder } from '../core/order';
@@ -59,7 +60,7 @@ async function fromReading(zotero: ZoteroApi, reading: DocumentReading): Promise
 	for (const [i, entry] of entries.entries()) {
 		linked[i] ??= await findItem(zotero, entry.uris);
 		const item = linked[i];
-		entry.data ??= item ? (zotero.Utilities.Item.itemToCSLJSON(item) as CslItem) : { title: 'Unknown source' };
+		entry.data ??= item ? (zotero.Utilities.Item.itemToCSLJSON(item) as CslItem) : { title: t.unknownSource };
 	}
 	const dataOf = (id: string): CslItem => entries[Number(id)]?.data ?? {};
 
@@ -73,14 +74,14 @@ async function fromReading(zotero: ZoteroApi, reading: DocumentReading): Promise
 			order = bibliographyOrder(style, reading.locale, citedIds, ids.filter((id) => !citedIds.includes(id)), dataOf);
 		} catch (error) {
 			zotero.logError(error);
-			notices.push('The citation style of this document could not be used. Sources are numbered by first citation.');
+			notices.push(t.styleFailed);
 		}
 	} else {
-		notices.push('The citation style of this document is not installed in Zotero. Sources are numbered by first citation. If your bibliography has a different order, install the style and choose the document again.');
+		notices.push(t.styleMissing);
 	}
 	const numbers = numberByBibliography(ids, order);
 	const wrong = countMismatches(reading.citations, citations, numbers);
-	if (wrong) notices.push(`${wrong} ${wrong === 1 ? 'citation shows' : 'citations show'} other numbers in the document. Press Refresh in the Zotero tab in Word, save, and choose the document again.`);
+	if (wrong) notices.push(t.otherNumbers(wrong));
 	const found = entries.map((entry, i) => ({ number: numbers.get(entry.id) ?? 0, data: dataOf(entry.id), item: linked[i] ?? null }));
 	return { found: found.sort((a, b) => a.number - b.number), notices };
 }
@@ -93,11 +94,11 @@ async function withFiles(found: Found[], allFiles: boolean): Promise<Source[]> {
 		const source: Source = { number, data, files: [], problem: '' };
 		sources.push(source);
 		if (!item) {
-			source.problem = 'Not in your Zotero library';
+			source.problem = t.notInLibrary;
 			continue;
 		}
 		const attachments = (await item.getBestAttachments()).filter((attachment) => attachment.isPDFAttachment());
-		if (!attachments.length) source.problem = 'No PDF in Zotero';
+		if (!attachments.length) source.problem = t.noPdf;
 		let absent = 0;
 		for (const attachment of attachments) {
 			if (!allFiles && source.files.length) break;
@@ -112,7 +113,7 @@ async function withFiles(found: Found[], allFiles: boolean): Promise<Source[]> {
 			used.set(number, copy);
 			source.files.push({ path, size, name: fileName(number, highest, data, copy) });
 		}
-		if (absent && (allFiles || !source.files.length)) source.problem = 'The PDF is not on this computer. Open it in Zotero once to download it';
+		if (absent && (allFiles || !source.files.length)) source.problem = t.pdfElsewhere;
 	}
 	return sources;
 }
@@ -125,18 +126,18 @@ export async function loadSources(zotero: ZoteroApi, origin: Origin, sort: SortO
 		try {
 			bytes = await IOUtils.read(origin.path);
 		} catch {
-			throw new UserError('This file cannot be opened. Close it in Word and try again.');
+			throw new UserError(t.cannotOpen);
 		}
 		const { found, notices } = await fromReading(zotero, readDocument(bytes));
 		return { name: PathUtils.filename(origin.path).replace(/\.docx$/i, ''), sources: await withFiles(found, allFiles), notices };
 	}
 
-	let name = 'Selected items';
+	let name = t.selectedItems;
 	let items: ZoteroItem[];
 	const notices: string[] = [];
 	if (origin.kind === 'collection') {
 		const collection = await zotero.Collections.getAsync(origin.id);
-		if (!collection) throw new UserError('This collection no longer exists.');
+		if (!collection) throw new UserError(t.collectionGone);
 		name = collection.name;
 		const collections = [collection];
 		// The same rule as the Zotero window: subcollections count when they are shown there.
@@ -151,8 +152,8 @@ export async function loadSources(zotero: ZoteroApi, origin: Origin, sort: SortO
 		items = await zotero.Items.getAsync(origin.ids);
 	}
 	const regular = items.filter((item) => item.isRegularItem());
-	if (items.length > regular.length) notices.push('Notes and files without a parent item were skipped.');
-	if (!regular.length) throw new UserError('There are no sources here.');
+	if (items.length > regular.length) notices.push(t.skippedNotes);
+	if (!regular.length) throw new UserError(t.noSources);
 	await zotero.Items.loadDataTypes(regular);
 	const pairs = regular.map((item) => ({ item, data: zotero.Utilities.Item.itemToCSLJSON(item) as CslItem }));
 	const found = sortSources(pairs, sort, ({ data }) => data).map(({ item, data }, i) => ({ number: i + 1, data, item }));

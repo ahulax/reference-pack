@@ -6,6 +6,7 @@ export interface PackRequest {
 	folder: string;
 	regular: Uint8Array;
 	bold: Uint8Array;
+	chinese: Uint8Array;
 	/** Fonts of the computer with many scripts. The first one that exists is used, and only when it is needed. */
 	fallbackFonts: string[];
 }

@@ -1,4 +1,5 @@
 import { authorSortKey, titleOf, yearOf } from './describe';
+import { t } from './i18n';
 import type { Citation, CitedItem, CslItem } from './types';
 
 /** A cited source before it has a number. "id" is its place in the list as text, as the citation engine wants it. */
@@ -55,14 +56,16 @@ export function numberByBibliography(ids: string[], bibliography: string[][]): M
 
 /** Reads "[1, 3-5]" as 1, 3, 4, 5. Gives null for anything that is not a list of reference numbers. */
 export function printedNumbers(text: string): number[] | null {
+	// Chinese documents can have full-width brackets, commas and digits.
 	const inner = text
-		.replace(/\p{Pd}/gu, '-')
+		.normalize('NFKC')
+		.replace(/[\p{Pd}~]/gu, '-')
 		.trim()
 		.replace(/^[[(]\s*/, '')
 		.replace(/\s*[\])]\.?$/, '');
-	if (!/^\d{1,3}(\s*[,;-]\s*\d{1,3})*$/.test(inner)) return null;
+	if (!/^\d{1,3}(\s*[,;、-]\s*\d{1,3})*$/.test(inner)) return null;
 	const numbers: number[] = [];
-	for (const piece of inner.split(/[,;]/)) {
+	for (const piece of inner.split(/[,;、]/)) {
 		const [from, to] = piece.split('-').map(Number);
 		if (from === undefined) continue;
 		for (let n = from; n <= (to ?? from); n++) numbers.push(n);
@@ -86,7 +89,7 @@ export type SortOrder = 'author' | 'year' | 'title';
 
 /** Order for a collection, where there is no document to follow. Empty values go last. */
 export function sortSources<T>(sources: T[], order: SortOrder, dataOf: (source: T) => CslItem): T[] {
-	const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+	const collator = new Intl.Collator(t.collation, { sensitivity: 'base', numeric: true });
 	const keys = (data: CslItem): string[] => {
 		const author = authorSortKey(data);
 		const year = yearOf(data);

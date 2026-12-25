@@ -1,4 +1,5 @@
 import { strFromU8, unzipSync } from 'fflate';
+import { t } from './i18n';
 import type { Citation, CitedItem, CslItem, DocumentReading } from './types';
 import { UserError } from './types';
 
@@ -17,7 +18,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function parseXml(text: string): Element {
 	const root = new DOMParser().parseFromString(text, 'application/xml').documentElement as Element | null;
-	if (!root || root.localName === 'parsererror') throw new UserError('This Word file is damaged and cannot be read.');
+	if (!root || root.localName === 'parsererror') throw new UserError(t.damagedDocument);
 	return root;
 }
 
@@ -75,14 +76,14 @@ export function readDocument(bytes: Uint8Array): DocumentReading {
 	try {
 		parts = unzipSync(bytes, { filter: (file) => wanted.has(file.name) });
 	} catch {
-		throw new UserError('This is not a normal .docx file. If it has a password or is a .doc file, save it as .docx without a password.');
+		throw new UserError(t.notDocx);
 	}
 	const xml = (name: string): Element | null => {
 		const part = parts[name];
 		return part ? parseXml(strFromU8(part)) : null;
 	};
 	const body = xml(BODY);
-	if (!body) throw new UserError('This is not a Word document.');
+	if (!body) throw new UserError(t.notWord);
 
 	const properties = new Map<string, string>();
 	const custom = xml(CUSTOM);
@@ -162,7 +163,7 @@ export function readDocument(bytes: Uint8Array): DocumentReading {
 		}
 	}
 	if (!reading.citations.length && !reading.uncited.length) {
-		throw new UserError('No Zotero citations found in this file. They must be live Zotero citations, not plain text.');
+		throw new UserError(t.noCitations);
 	}
 	return reading;
 }
