@@ -4,6 +4,8 @@
 
 An independent plugin for Zotero. It is not affiliated with or endorsed by Zotero. MIT license.
 
+Export the PDFs of the sources you cite, numbered and in order, or merged into one PDF with an index (paid).
+
 It takes the sources cited in a Word file, a collection, or selected items, puts them in order, finds the PDFs and lists what is missing. A Word file must be a .docx with live Zotero citations.
 
 ![The plugin window](docs/window.png)
