@@ -85,6 +85,7 @@ const en = {
 	noCitations: 'No Zotero citations found in this file. They must be live Zotero citations, not plain text.',
 
 	diskFull: 'The disk is full. Nothing was saved.',
+	folderTooDeep: 'The path of this folder is too long for Windows. Nothing was saved. Choose a folder with a shorter path, such as Documents.',
 	copying: (name: string) => `Copying ${name}`,
 	nothingUsable: 'None of the PDFs could be used, so no pack was made.',
 	workerStopped: 'The PDF worker stopped.',
@@ -226,6 +227,7 @@ const zh: Texts = {
 	noCitations: '此文件中没有找到 Zotero 引注。引注必须由 Zotero 插入且未转换为纯文本。',
 
 	diskFull: '磁盘已满，未保存任何文件。',
+	folderTooDeep: '此文件夹的路径对 Windows 来说过长，未保存任何文件。请选择路径较短的文件夹，例如“文档”。',
 	copying: (name) => `正在复制 ${name}`,
 	nothingUsable: '所有 PDF 都无法使用，因此没有生成合集。',
 	workerStopped: 'PDF 处理程序已停止。',

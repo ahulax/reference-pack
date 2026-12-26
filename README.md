@@ -74,8 +74,9 @@ If the numbers differ from your document, press Refresh in the Zotero tab in Wor
 
 ## Limits
 
-- Tested only on Zotero 10.0.11 and 11.0 on macOS 26 (Apple silicon), run without a visible window in test profiles.
-- Not tested on Windows, Linux or other Zotero versions. It installs on Zotero 10.0.11 and later, up to 11.x.
+- Tested on macOS 26 (Apple silicon) with Zotero 10.0.11 and 11.0, and on Windows and Ubuntu (64-bit Intel/AMD test machines) with Zotero 11.0. All tests ran by script, without a person using the window.
+- Not tested: Zotero 10 on Windows or Linux, unlocking with a real key on Windows or Linux, OneDrive and network folders. It installs on Zotero 10.0.11 and later, up to 11.x.
+- In regions where Excel uses semicolons, Index.csv may open in one column. In Excel, use Data > From Text/CSV.
 - Word files from Google Docs or with plain text citations, and LibreOffice files, are not read.
 - Damaged, password-protected or restricted PDFs are left out of the merged PDF and listed.
 - Highlights and notes made in Zotero are not in the copies.

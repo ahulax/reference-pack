@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PDFDocument } from '@cantoo/pdf-lib';
 import { unzipSync } from 'fflate';
-import { removeFolder, startZotero } from './zotero.mjs';
+import { openWindow, removeFolder, startZotero, unlock } from './zotero.mjs';
 
 const stub = process.argv.includes('--stub');
 const app = process.argv.slice(2).find((text) => !text.startsWith('--'));
@@ -29,30 +29,6 @@ if (!key) fail('Set REF_KEY first.');
 const xpi = path.join(path.dirname(fileURLToPath(import.meta.url)), '../build/reference-pack.xpi');
 const inside = Buffer.from(unzipSync(new Uint8Array(await readFile(xpi)))['content/dialog.js']).toString();
 if (!stub && /(PRODUCT_ID|BUY_URL)_TODO/.test(inside)) fail('The build still has placeholders. Fill src/core/license.ts and run "npm run build".');
-
-/** Runs inside Zotero. Opens the plugin window with the menu entry a user would press. */
-async function openWindow() {
-	const window = Zotero.getMainWindow();
-	const menu = window.document.getElementById('menu_ToolsPopup');
-	menu.dispatchEvent(new window.Event('popupshowing', { bubbles: true }));
-	await sleep(500);
-	menu.querySelector('[label="Reference Pack..."]').doCommand();
-	for (let i = 0; i < 100; i++) {
-		const windows = [...Services.wm.getEnumerator(null)];
-		const found = windows.find((entry) => entry.referencePack);
-		if (found) return found.referencePack.unlocked;
-		await sleep(100);
-	}
-	throw new Error('The plugin window did not open');
-}
-
-async function unlock({ stub }) {
-	const dialog = [...Services.wm.getEnumerator(null)].find((entry) => entry.referencePack);
-	if (stub) Zotero.HTTP.request = async () => ({ status: 200, responseText: '{"success":true,"purchase":{}}' });
-	dialog.document.getElementById('key').value = Services.env.get('REF_KEY');
-	await dialog.referencePack.unlock();
-	return { unlocked: dialog.referencePack.unlocked, message: dialog.document.getElementById('unlock-message').textContent };
-}
 
 async function build({ file, out }) {
 	const online = await Zotero.HTTP.request('GET', 'https://api.gumroad.com/', { successCodes: false, errorDelayMax: 0 }).then((r) => r.status > 0, () => false);

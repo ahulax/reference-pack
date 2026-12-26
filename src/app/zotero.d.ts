@@ -55,7 +55,10 @@ declare const IOUtils: {
 	copy(from: string, to: string): Promise<void>;
 	move(from: string, to: string): Promise<void>;
 	remove(path: string, options?: { recursive?: boolean; ignoreAbsent?: boolean }): Promise<void>;
-	makeDirectory(path: string): Promise<void>;
+	makeDirectory(path: string, options?: { ignoreExisting?: boolean }): Promise<void>;
+	getChildren(path: string): Promise<string[]>;
+	/** Exists on Windows only. */
+	setWindowsAttributes?(path: string, attributes: { readOnly?: boolean }): Promise<void>;
 	exists(path: string): Promise<boolean>;
 	stat(path: string): Promise<{ size?: number }>;
 };

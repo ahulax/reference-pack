@@ -231,7 +231,7 @@ class Dialog {
 
 	async exportFilesTo(parent: string): Promise<void> {
 		await this.run(async (sources, name, progress, signal) => {
-			const folder = await exportFiles(sources, parent, name, progress, signal);
+			const folder = await exportFiles(this.zotero, sources, parent, name, progress, signal);
 			const files = sources.reduce((sum, source) => sum + source.files.length, 0);
 			const problems = sources.filter((source) => source.problem).length;
 			return { folder, text: t.savedFiles(files), notes: problems ? [t.problemsInFiles(problems)] : [] };

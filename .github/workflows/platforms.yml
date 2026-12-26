@@ -1,0 +1,66 @@
+# Tests the plugin in the real Zotero on Windows and Linux. Uses no secrets and publishes nothing.
+name: Platforms
+
+on:
+  push:
+    branches:
+      - ci-platforms
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24.13.0
+          package-manager-cache: false
+
+      - run: npm ci --ignore-scripts
+
+      - name: Lint, type check, tests and build
+        run: npm run check
+
+      - name: Install Zotero (Chocolatey)
+        if: runner.os == 'Windows'
+        run: |
+          choco install zotero -y --no-progress
+          choco list zotero
+          (Get-Item "$env:ProgramFiles\Zotero\zotero.exe").VersionInfo | Format-List ProductName, ProductVersion, FileVersion
+
+      - name: Use the Windows default for long paths
+        if: runner.os == 'Windows'
+        run: |
+          Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem LongPathsEnabled 0
+          Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem | Format-List LongPathsEnabled
+
+      - name: Test in Zotero (Windows)
+        if: runner.os == 'Windows'
+        run: node scripts/app-test.mjs "$env:ProgramFiles\Zotero\zotero.exe"
+
+      - name: Install Zotero (Flathub)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q flatpak dbus-x11
+          sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          sudo flatpak install -y --noninteractive flathub org.zotero.Zotero
+          flatpak info org.zotero.Zotero
+
+      - name: Test in Zotero (Linux)
+        if: runner.os == 'Linux'
+        env:
+          # The Flatpak sees the home folder, but not /tmp.
+          APP_TEST_DIR: ${{ github.workspace }}/..
+        run: dbus-run-session -- node scripts/app-test.mjs /var/lib/flatpak/exports/bin/org.zotero.Zotero

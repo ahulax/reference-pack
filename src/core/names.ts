@@ -18,6 +18,25 @@ export function cleanName(text: string, limit = 60): string {
 	return kept.join('').replace(/^[. ]+|[. ]+$/g, '');
 }
 
+/** The longest path that Explorer and most Windows programs can open. */
+export const WINDOWS_PATH = 259;
+/** Length of the name that an unfinished folder has. */
+export const DRAFT_LENGTH = 24;
+
+/**
+ * The name of a new folder, cut so that every file in it has a path of at most "most" characters.
+ * Gives null when "parent" is so deep that there is no room. "label" adds words such as " - numbered files".
+ */
+export function folderFor(name: string, parent: string, files: string[], label: (name: string) => string, most = Infinity): string | null {
+	// Two separators, and " (99)" for a name that exists. Windows wants room for 12 characters in every folder.
+	const room = most - parent.length - 2 - 5 - files.reduce((longest, file) => Math.max(longest, file.length), 12);
+	const kept = Array.from(cleanName(name, 100) || t.untitledFile);
+	const least = Math.min(8, kept.length);
+	while (kept.length > least && label(kept.join('')).length > room) kept.pop();
+	const folder = label(kept.join('').replace(/[. ]+$/, ''));
+	return Math.max(folder.length, DRAFT_LENGTH) <= room ? folder : null;
+}
+
 export function padNumber(number: number, highest: number): string {
 	return String(number).padStart(Math.max(3, String(highest).length), '0');
 }

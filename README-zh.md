@@ -59,7 +59,8 @@
 
 ## 主要限制
 
-- 仅在 macOS 上的 Zotero 10.0.11 和 11.0 测试过，且运行时没有可见窗口。未在 Windows 或 Linux 上测试。
+- 已在 macOS（Zotero 10.0.11 和 11.0）以及 Windows、Ubuntu（64 位，Zotero 11.0）上测试。所有测试均由脚本自动运行，没有真人操作窗口。
+- 未测试：Windows 或 Linux 上的 Zotero 10、在 Windows 或 Linux 上用真实密钥解锁、OneDrive 和网络文件夹。
 - 受保护或已损坏的 PDF 不会收入合并的 PDF，并会列出。
 - 副本中不包含在 Zotero 里做的高亮和笔记。
 - 不读取 Google Docs 或纯文本引注的 Word 文件，也不读取 LibreOffice 文件。

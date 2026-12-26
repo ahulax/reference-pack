@@ -87,7 +87,7 @@ export async function protectedPdf() {
 
 /** Reads a PDF with a different program (PDF.js) and gives texts, links and bookmarks with page numbers. */
 export async function inspect(bytes) {
-	const task = getDocument({ data: new Uint8Array(bytes), verbosity: 0, useSystemFonts: false, standardFontDataUrl: path.join(root, 'node_modules/pdfjs-dist/standard_fonts/') });
+	const task = getDocument({ data: new Uint8Array(bytes), verbosity: 0, useSystemFonts: false, standardFontDataUrl: `${root.split(path.sep).join('/')}/node_modules/pdfjs-dist/standard_fonts/` });
 	const doc = await task.promise;
 	const pageOf = async (dest) => (await doc.getPageIndex(dest[0])) + 1;
 	const pages = [];

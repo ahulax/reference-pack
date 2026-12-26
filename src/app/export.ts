@@ -2,7 +2,7 @@ import { indexCsv } from '../core/csv';
 import { describe } from '../core/describe';
 import { t } from '../core/i18n';
 import { indexDocx } from '../core/index-docx';
-import { cleanName } from '../core/names';
+import { DRAFT_LENGTH, WINDOWS_PATH, folderFor } from '../core/names';
 import type { PackOptions, PackResult } from '../core/pack';
 import type { Source } from '../core/types';
 import { UserError } from '../core/types';
@@ -22,15 +22,17 @@ const FALLBACK_FONTS = {
  * Runs an export in a temporary folder next to the result. The folder gets its real name only when everything is
  * done, so a cancelled or failed export leaves nothing behind and never touches older files.
  */
-async function inNewFolder(parent: string, name: string, work: (folder: string) => Promise<void>): Promise<string> {
-	const draft = PathUtils.join(parent, `.reference-pack-${crypto.randomUUID()}`);
+async function inNewFolder(zotero: ZoteroApi, parent: string, name: string | null, work: (folder: string) => Promise<void>): Promise<string> {
+	if (name === null) throw new UserError(t.folderTooDeep);
+	const draft = PathUtils.join(parent, `.reference-pack-${crypto.randomUUID()}`.slice(0, DRAFT_LENGTH));
 	await IOUtils.makeDirectory(draft);
 	try {
 		await work(draft);
 		for (let i = 1; ; i++) {
 			const target = PathUtils.join(parent, i === 1 ? name : `${name} (${i})`);
 			if (await IOUtils.exists(target)) continue;
-			await IOUtils.move(draft, target);
+			if (zotero.isWin) await moveFiles(draft, target);
+			else await IOUtils.move(draft, target);
 			return target;
 		}
 	} catch (error) {
@@ -38,6 +40,31 @@ async function inNewFolder(parent: string, name: string, work: (folder: string) 
 		if (error instanceof DOMException && /NoSpace|disk/i.test(`${error.name} ${error.message}`)) throw new UserError(t.diskFull);
 		throw error;
 	}
+}
+
+/**
+ * Windows cannot rename a folder while another program, such as a virus scanner, reads a file in it, and a failed
+ * rename leaves the files in two places. So the files move one by one, and a busy file is tried again for 10 seconds.
+ */
+async function moveFiles(from: string, to: string): Promise<void> {
+	await IOUtils.makeDirectory(to, { ignoreExisting: false });
+	try {
+		for (const file of await IOUtils.getChildren(from)) {
+			for (let i = 1; ; i++) {
+				try {
+					await IOUtils.move(file, PathUtils.join(to, PathUtils.filename(file)));
+					break;
+				} catch (error) {
+					if (i === 40) throw error;
+					await new Promise((resolve) => setTimeout(resolve, 250));
+				}
+			}
+		}
+	} catch (error) {
+		await remove(to);
+		throw error;
+	}
+	await remove(from);
 }
 
 /** A stopped worker can still finish one write, so try more than once. */
@@ -53,15 +80,19 @@ async function remove(folder: string): Promise<void> {
 	}
 }
 
-const folderName = (name: string): string => cleanName(name, 100) || t.untitledFile;
+const longestPath = (zotero: ZoteroApi): number => (zotero.isWin ? WINDOWS_PATH : Infinity);
 
-export async function exportFiles(sources: Source[], parent: string, name: string, progress: Progress, signal: AbortSignal): Promise<string> {
+export async function exportFiles(zotero: ZoteroApi, sources: Source[], parent: string, name: string, progress: Progress, signal: AbortSignal): Promise<string> {
 	const files = sources.flatMap((source) => source.files);
-	return inNewFolder(parent, t.filesFolder(folderName(name)), async (folder) => {
+	const target = folderFor(name, parent, [t.csvFile, ...files.map((file) => file.name)], t.filesFolder, longestPath(zotero));
+	return inNewFolder(zotero, parent, target, async (folder) => {
 		for (const [i, file] of files.entries()) {
 			if (signal.aborted) throw new Cancelled();
 			progress(i, files.length, t.copying(file.name));
-			await IOUtils.copy(file.path, PathUtils.join(folder, file.name));
+			const copy = PathUtils.join(folder, file.name);
+			await IOUtils.copy(file.path, copy);
+			// Windows does not delete read-only files, so Cancel could not remove a copy of one. Some network drives refuse this.
+			await IOUtils.setWindowsAttributes?.(copy, { readOnly: false }).catch(() => undefined);
 		}
 		await IOUtils.writeUTF8(PathUtils.join(folder, t.csvFile), indexCsv(sources));
 		if (signal.aborted) throw new Cancelled();
@@ -111,7 +142,8 @@ export async function exportPack(zotero: ZoteroApi, sources: Source[], parent: s
 	const [regular, bold, chinese] = await Promise.all([loadFont('NotoSans-Regular.ttf'), loadFont('NotoSans-Bold.ttf'), loadFont('NotoSansSC-Regular.ttf')]);
 	const fallbackFonts = zotero.isMac ? FALLBACK_FONTS.mac : zotero.isWin ? FALLBACK_FONTS.win : FALLBACK_FONTS.other;
 	let result: PackResult | null = null;
-	const folder = await inNewFolder(parent, t.packFolder(folderName(name)), async (draft) => {
+	const target = folderFor(name, parent, [t.docxFile, t.pack.fileName(99, 99)], t.packFolder, longestPath(zotero));
+	const folder = await inNewFolder(zotero, parent, target, async (draft) => {
 		if (signal.aborted) throw new Cancelled();
 		const list = sources.map((source) => ({
 			number: source.number,

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Reference Pack for Zotero",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Numbered copies and one merged PDF of the sources you cite. Not affiliated with Zotero.",
   "author": "Paperwork Tools",
   "homepage_url": "https://github.com/ahulax/reference-pack",
