@@ -1,3 +1,4 @@
+import type { CheckResult } from '../core/check';
 import { describe } from '../core/describe';
 import type { Language } from '../core/i18n';
 import { languageOf, setLanguage, t } from '../core/i18n';
@@ -6,16 +7,19 @@ import type { SortOrder } from '../core/order';
 import type { PackResult } from '../core/pack';
 import type { Source } from '../core/types';
 import { UserError } from '../core/types';
+import { checkSources } from './check';
 import type { Progress } from './export';
-import { Cancelled, exportFiles, exportPack } from './export';
+import { Cancelled, exportFiles, exportPack, exportReport } from './export';
 import type { Preset } from './presets';
 import { readPreset, readPresets, writePresets } from './presets';
 import type { Loaded, Origin } from './sources';
-import { loadSources } from './sources';
+import { NOTHING, loadSources } from './sources';
 
 const PREFS = 'extensions.reference-pack.';
 /** Without a license, a pack holds the first sources that have a PDF. */
 const SAMPLE_SOURCES = 3;
+/** Without a license, the check shows the details of the first problems. */
+const FREE_PROBLEMS = 5;
 
 const byId = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string): HTMLElementTagNameMap[K] => {
 	const element = document.getElementById(id);
@@ -40,7 +44,9 @@ function showTexts(): void {
 class Dialog {
 	busy = false;
 	private origin: Origin = { kind: 'none' };
-	private loaded: Loaded = { name: '', sources: [], notices: [] };
+	private loaded: Loaded = NOTHING;
+	/** The result of the check while the window shows it. */
+	private checked: CheckResult | null = null;
 	private presets: Map<string, Preset>;
 	private stop: AbortController | null = null;
 	private folder = '';
@@ -60,6 +66,16 @@ class Dialog {
 		this.on('button', 'export-files', 'click', async () => {
 			const parent = await this.pick(t.pickFilesFolder);
 			if (parent) await this.exportFilesTo(parent);
+		});
+		this.on('button', 'check', 'click', async () => {
+			if (this.checked) this.showSources();
+			else await this.check();
+			// The button was disabled for a moment, so the keyboard would start at the top again.
+			byId('button', 'check').focus();
+		});
+		this.on('button', 'save-report', 'click', async () => {
+			const parent = await this.pick(t.check.pickFolder);
+			if (parent) await this.reportTo(parent);
 		});
 		this.on('form', 'pack', 'submit', async () => {
 			const parent = await this.pick(t.pickPackFolder);
@@ -140,7 +156,7 @@ class Dialog {
 			this.loaded = await loadSources(this.zotero, origin, sort, byId('input', 'all-files').checked);
 			this.showSources();
 		} catch (error) {
-			this.loaded = { name: '', sources: [], notices: [] };
+			this.loaded = NOTHING;
 			this.showSources();
 			byId('p', 'summary').textContent = this.explain(error);
 		} finally {
@@ -148,8 +164,70 @@ class Dialog {
 		}
 	}
 
+	/** Checks the sources as they are now, so the Word file and Zotero are read again. */
+	async check(): Promise<void> {
+		if (this.busy) return;
+		await this.load(this.origin);
+		if (!this.loaded.sources.length) return;
+		this.setBusy(true);
+		byId('p', 'summary').textContent = t.check.checking;
+		try {
+			this.checked = await checkSources(this.zotero, this.loaded);
+			this.showCheck();
+		} catch (error) {
+			this.showSources();
+			this.fail(error);
+		} finally {
+			this.setBusy(false);
+		}
+	}
+
+	/** Shows the list of sources, or the results of the check in its place. */
+	private showList(checked: CheckResult | null): void {
+		this.checked = checked;
+		byId('table', 'source-table').hidden = !!checked;
+		byId('div', 'check-results').hidden = !checked;
+		byId('button', 'save-report').hidden = !checked?.problems.length || !this.unlocked;
+		byId('button', 'check').textContent = checked ? t.check.back : t.window.check;
+		byId('div', 'list').setAttribute('aria-label', checked ? t.check.results : t.window.sources);
+		byId('div', 'list').scrollTop = 0;
+	}
+
+	private showCheck(): void {
+		if (!this.checked) return;
+		const { counts, problems, sources } = this.checked;
+		this.showList(this.checked);
+		const shown = this.unlocked ? problems : problems.slice(0, FREE_PROBLEMS);
+		byId('p', 'summary').textContent = t.check.found(this.loaded.name, problems.length, sources);
+		this.list('check-counts', [...counts].map(([check, n]) => t.check.count(t.check.names[check], n)));
+		[...counts.values()].forEach((n, i) => byId('ul', 'check-counts').children[i]?.classList.toggle('found', n > 0));
+		const offer = this.unlocked || !problems.length ? '' : problems.length > shown.length ? t.check.firstOnes(shown.length, problems.length) : t.check.allFree;
+		const notes = [offer, counts.has('retracted') ? '' : t.check.noRetractions].filter(Boolean);
+		byId('div', 'check-note').replaceChildren(...notes.map((note) => this.line(note)));
+		byId('table', 'problem-table').hidden = !problems.length;
+		const rows = shown.map((problem) => {
+			const row = document.createElement('tr');
+			for (const lines of [problem.sources, [problem.text], [problem.advice]]) {
+				const cell = document.createElement('td');
+				cell.append(...lines.map((line) => this.line(line)));
+				row.append(cell);
+			}
+			if (problem.places[0]) row.firstElementChild?.append(this.line(problem.places[0], 'place'));
+			return row;
+		});
+		byId('tbody', 'problems').replaceChildren(...rows);
+	}
+
+	private line(text: string, kind = ''): HTMLDivElement {
+		const line = document.createElement('div');
+		line.textContent = text;
+		line.className = kind;
+		return line;
+	}
+
 	private showSources(): void {
 		const { name, sources, notices } = this.loaded;
+		this.showList(null);
 		const withPdf = sources.filter((source) => source.files.length).length;
 		byId('p', 'summary').textContent = t.summary(name, sources.length, withPdf);
 		this.list('notices', notices);
@@ -181,7 +259,7 @@ class Dialog {
 		this.busy = busy;
 		const { sources } = this.loaded;
 		for (const element of document.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('button, input, select')) element.disabled = busy;
-		byId('button', 'export-files').disabled = busy || !sources.length;
+		for (const id of ['export-files', 'check']) byId('button', id).disabled = busy || !sources.length;
 		for (const id of ['build', 'sample']) byId('button', id).disabled = busy || !sources.some((source) => source.files.length);
 		byId('button', 'cancel').disabled = false;
 	}
@@ -276,6 +354,20 @@ class Dialog {
 		});
 	}
 
+	async reportTo(parent: string): Promise<void> {
+		const { checked } = this;
+		if (!this.unlocked || !checked) return;
+		const { counts, problems } = checked;
+		await this.run(async (sources, name, progress, signal) => {
+			progress(0, 1, t.check.saving);
+			const summary = [...counts].map(([check, n]) => t.check.count(t.check.names[check], n)).join(' | ');
+			const lines = [this.today(), t.check.found(name, problems.length, sources.length), summary, counts.has('retracted') ? '' : t.check.noRetractions].filter(Boolean);
+			const texts = { title: t.check.title(name), lines, letter: byId('select', 'paper').value === 'letter' };
+			const folder = await exportReport(this.zotero, problems, parent, name, texts, signal);
+			return { folder, text: t.check.saved(problems.length), notes: [] };
+		});
+	}
+
 	private today(): string {
 		return new Date().toLocaleDateString(t.date, { dateStyle: 'long' });
 	}
@@ -324,6 +416,7 @@ class Dialog {
 			if (result.unlocked) {
 				byId('input', 'key').value = '';
 				this.showLicense();
+				this.showCheck();
 				this.folder = '';
 				this.showResult(result.message, []);
 			}

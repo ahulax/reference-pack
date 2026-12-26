@@ -4,7 +4,7 @@
 
 An independent plugin for Zotero. It is not affiliated with or endorsed by Zotero. MIT license.
 
-Export the PDFs of the sources you cite, numbered and in order, or merged into one PDF with an index (paid).
+Check the sources you cite before you submit, and export their PDFs, numbered and in order, or merged into one PDF with an index (paid).
 
 It takes the sources cited in a Word file, a collection, or selected items, puts them in order, finds the PDFs and lists what is missing. A Word file must be a .docx with live Zotero citations.
 
@@ -27,11 +27,27 @@ The data in these images is invented.
 - Chinese titles and names work in both languages. Chinese names are written in full, such as 王小明. In Chinese, sources are sorted by pinyin.
 - The plugin includes the Noto Sans SC font for this, so the download is about 7.6 MB.
 
+## Check before you submit
+
+Press Check sources. For a Word file it lists:
+
+- Sources marked as retracted in Zotero.
+- A missing Zotero bibliography.
+- Cited sources that are not in your library.
+- One work cited as two items, which can appear twice in the bibliography.
+- Titles, years or authors that differ between the Word file and Zotero.
+- Missing author, year, title, journal or publisher.
+- DOIs that are not in DOI form.
+- Text that may be a citation typed by hand, such as (Smith, 2020).
+
+For a collection or items, it checks retractions, double items, missing data and DOIs. It works on your computer and changes nothing. It can miss problems, so it does not replace your own reading.
+
 ## Free
 
 - A list with the missing PDFs.
 - Numbered copies, such as 001_Smith_2024.pdf.
 - Index.csv for Excel.
+- The source check: the number of problems of each kind, and details of the first 5.
 - A sample of the paid part: a whole pack from the first 3 sources that have a PDF.
 
 ## Paid: 19 USD once
@@ -43,6 +59,7 @@ The data in these images is invented.
 - A page listing sources with a problem.
 - Splitting into parts under a file size you choose.
 - A Word index.
+- The source check with all problems, and a Word report that shows where each source is cited.
 - Saved presets.
 
 ## Install

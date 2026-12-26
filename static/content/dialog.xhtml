@@ -19,13 +19,25 @@
 		</label>
 		<label><input id="all-files" type="checkbox" /> <span data-t="allFiles"></span></label>
 	</section>
-	<p id="summary" role="status" data-t="start"></p>
+	<section class="bar">
+		<p id="summary" role="status" data-t="start"></p>
+		<button id="save-report" type="button" hidden="hidden" data-t="saveReport"></button>
+		<button id="check" type="button" disabled="disabled" data-t="check"></button>
+	</section>
 	<ul id="notices"></ul>
 	<div id="list" tabindex="0" data-t-aria-label="sources">
-		<table>
+		<table id="source-table">
 			<thead><tr><th scope="col" data-t="number"></th><th scope="col" data-t="source"></th><th scope="col" data-t="pdf"></th></tr></thead>
 			<tbody id="rows"></tbody>
 		</table>
+		<div id="check-results" hidden="hidden">
+			<ul id="check-counts"></ul>
+			<div id="check-note"></div>
+			<table id="problem-table">
+				<thead><tr><th scope="col" data-t="source"></th><th scope="col" data-t="problem"></th><th scope="col" data-t="advice"></th></tr></thead>
+				<tbody id="problems"></tbody>
+			</table>
+		</div>
 	</div>
 	<section class="actions">
 		<div class="free">

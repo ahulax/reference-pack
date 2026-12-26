@@ -1,7 +1,8 @@
+import type { Problem } from '../core/check';
 import { indexCsv } from '../core/csv';
 import { describe } from '../core/describe';
 import { t } from '../core/i18n';
-import { indexDocx } from '../core/index-docx';
+import { indexDocx, reportDocx } from '../core/index-docx';
 import { DRAFT_LENGTH, WINDOWS_PATH, folderFor } from '../core/names';
 import type { PackOptions, PackResult } from '../core/pack';
 import type { Source } from '../core/types';
@@ -161,4 +162,12 @@ export async function exportPack(zotero: ZoteroApi, sources: Source[], parent: s
 	});
 	if (!result) throw new Error('No result');
 	return { folder, result };
+}
+
+export async function exportReport(zotero: ZoteroApi, problems: Problem[], parent: string, name: string, texts: { title: string; lines: string[]; letter: boolean }, signal: AbortSignal): Promise<string> {
+	const target = folderFor(name, parent, [t.check.file], t.check.folder, longestPath(zotero));
+	return inNewFolder(zotero, parent, target, async (folder) => {
+		await IOUtils.write(PathUtils.join(folder, t.check.file), reportDocx(problems, texts));
+		if (signal.aborted) throw new Cancelled();
+	});
 }

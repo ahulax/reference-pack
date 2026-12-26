@@ -25,6 +25,12 @@ p { margin: 0; }
 ul { margin: 0; padding-inline-start: 18px; }
 ul:empty, p:empty { display: none; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+#summary { flex: 1; }
+#check-counts, #check-note { margin: 8px 10px; }
+#check-counts { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 0; list-style: none; }
+#check-counts .found { font-weight: 600; }
+#problem-table td { width: 33%; overflow-wrap: anywhere; }
+#problem-table .place { color: var(--quiet); margin-top: 3px; }
 #notices, #result-notes { color: var(--bad); }
 #list { flex: 1 1 120px; min-height: 120px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
 table { width: 100%; border-collapse: collapse; }

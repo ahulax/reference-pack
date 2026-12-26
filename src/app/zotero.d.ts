@@ -39,6 +39,7 @@ declare interface ZoteroApi {
 	Collections: { getAsync(id: number): Promise<ZoteroCollection | false> };
 	URI: { getURIItem(uri: string): Promise<ZoteroItem | false> | false };
 	Relations: { replacedItemPredicate: string; getByPredicateAndObject(type: 'item', predicate: string, object: string): Promise<ZoteroItem[]> };
+	Retractions?: { isRetracted(item: ZoteroItem): boolean };
 	Styles: { init(): Promise<void>; get(id: string): ZoteroStyle | false };
 	Utilities: { Item: { itemToCSLJSON(item: ZoteroItem): object } };
 	Prefs: { get(name: string, global?: boolean): unknown; set(name: string, value: string | boolean, global?: boolean): void };

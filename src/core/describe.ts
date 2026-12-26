@@ -4,11 +4,11 @@ import type { CslItem, CslName } from './types';
 const EAST_ASIAN = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u{30fc}\u{b7}]+$/u;
 const CHINESE = /^\p{Script=Han}/u;
 
-function people(data: CslItem): CslName[] {
+export function people(data: CslItem): CslName[] {
 	return data.author?.length ? data.author : (data.editor ?? []);
 }
 
-function familyName(name: CslName | undefined): string {
+export function familyName(name: CslName | undefined): string {
 	if (!name) return '';
 	if (name.literal) return name.literal;
 	// A Chinese family name alone says little, so these names are always written in full.

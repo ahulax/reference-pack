@@ -9,4 +9,7 @@ export * from '../src/core/license';
 export * from '../src/core/split';
 export * from '../src/core/pack';
 export * from '../src/core/index-docx';
+export * from '../src/core/check';
+export * from '../src/core/excerpt';
+export * from '../src/core/typed';
 export * from '../src/app/presets';

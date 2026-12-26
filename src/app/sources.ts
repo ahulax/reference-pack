@@ -9,17 +9,26 @@ import { UserError } from '../core/types';
 /** What the user starts from. */
 export type Origin = { kind: 'none' } | { kind: 'document'; path: string } | { kind: 'collection'; id: number } | { kind: 'items'; ids: number[] };
 
+/** A source with its Zotero item, before its PDFs are known. */
+export interface Found {
+	number: number;
+	data: CslItem;
+	item: ZoteroItem | null;
+	/** The copies of the data in the Word file and the text around the citations. */
+	stored: CslItem[];
+	places: string[];
+}
+
 export interface Loaded {
 	name: string;
 	sources: Source[];
 	notices: string[];
+	found: Found[];
+	/** Null for a collection or selected items. */
+	reading: DocumentReading | null;
 }
 
-interface Found {
-	number: number;
-	data: CslItem;
-	item: ZoteroItem | null;
-}
+export const NOTHING: Loaded = { name: '', sources: [], notices: [], found: [], reading: null };
 
 /** Finds the Zotero item behind the addresses in a citation, also after items were merged. */
 async function findItem(zotero: ZoteroApi, uris: string[]): Promise<ZoteroItem | null> {
@@ -82,7 +91,14 @@ async function fromReading(zotero: ZoteroApi, reading: DocumentReading): Promise
 	const numbers = numberByBibliography(ids, order);
 	const wrong = countMismatches(reading.citations, citations, numbers);
 	if (wrong) notices.push(t.otherNumbers(wrong));
-	const found = entries.map((entry, i) => ({ number: numbers.get(entry.id) ?? 0, data: dataOf(entry.id), item: linked[i] ?? null }));
+	const found = entries.map((entry, i): Found => ({ number: numbers.get(entry.id) ?? 0, data: dataOf(entry.id), item: linked[i] ?? null, stored: [], places: [] }));
+	for (const [i, { items: cited, place }] of reading.citations.entries()) {
+		for (const [j, { data }] of cited.entries()) {
+			const source = found[Number(citations[i]?.[j])];
+			if (data) source?.stored.push(data);
+			if (place && !source?.places.includes(place)) source?.places.push(place);
+		}
+	}
 	return { found: found.sort((a, b) => a.number - b.number), notices };
 }
 
@@ -120,7 +136,7 @@ async function withFiles(found: Found[], allFiles: boolean): Promise<Source[]> {
 
 /** Reads the sources and finds their PDFs. Changes nothing in Zotero. */
 export async function loadSources(zotero: ZoteroApi, origin: Origin, sort: SortOrder, allFiles: boolean): Promise<Loaded> {
-	if (origin.kind === 'none') return { name: '', sources: [], notices: [] };
+	if (origin.kind === 'none') return NOTHING;
 	if (origin.kind === 'document') {
 		let bytes: Uint8Array;
 		try {
@@ -128,8 +144,9 @@ export async function loadSources(zotero: ZoteroApi, origin: Origin, sort: SortO
 		} catch {
 			throw new UserError(t.cannotOpen);
 		}
-		const { found, notices } = await fromReading(zotero, readDocument(bytes));
-		return { name: PathUtils.filename(origin.path).replace(/\.docx$/i, ''), sources: await withFiles(found, allFiles), notices };
+		const reading = readDocument(bytes);
+		const { found, notices } = await fromReading(zotero, reading);
+		return { name: PathUtils.filename(origin.path).replace(/\.docx$/i, ''), sources: await withFiles(found, allFiles), notices, found, reading };
 	}
 
 	let name = t.selectedItems;
@@ -156,6 +173,6 @@ export async function loadSources(zotero: ZoteroApi, origin: Origin, sort: SortO
 	if (!regular.length) throw new UserError(t.noSources);
 	await zotero.Items.loadDataTypes(regular);
 	const pairs = regular.map((item) => ({ item, data: zotero.Utilities.Item.itemToCSLJSON(item) as CslItem }));
-	const found = sortSources(pairs, sort, ({ data }) => data).map(({ item, data }, i) => ({ number: i + 1, data, item }));
-	return { name, sources: await withFiles(found, allFiles), notices };
+	const found = sortSources(pairs, sort, ({ data }) => data).map(({ item, data }, i) => ({ number: i + 1, data, item, stored: [], places: [] }));
+	return { name, sources: await withFiles(found, allFiles), notices, found, reading: null };
 }

@@ -28,6 +28,14 @@ export interface Citation {
 	items: CitedItem[];
 	/** The citation as printed in the document, for example "[3]" or "(Smith, 2024)". */
 	printed: string;
+	/** The text around the citation. For a citation in a note, the text around the note number. */
+	place: string;
+}
+
+export interface Paragraph {
+	text: string;
+	/** The same text, with U+FFFC for each character that comes from a field or from another citation program. */
+	typed: string;
 }
 
 export interface DocumentReading {
@@ -36,6 +44,10 @@ export interface DocumentReading {
 	locale: string;
 	/** Addresses of sources added to the bibliography without a citation in the text. */
 	uncited: string[][];
+	paragraphs: Paragraph[];
+	/** Whether the file has a Zotero bibliography, and whether its citation style can have one. */
+	bibliography: boolean;
+	styleHasBibliography: boolean;
 }
 
 export interface SourceFile {
