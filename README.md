@@ -32,6 +32,7 @@ The data in these images is invented.
 - A list with the missing PDFs.
 - Numbered copies, such as 001_Smith_2024.pdf.
 - Index.csv for Excel.
+- A sample of the paid part: a whole pack from the first 3 sources that have a PDF.
 
 ## Paid: 19 USD once
 

@@ -14,6 +14,8 @@ import type { Loaded, Origin } from './sources';
 import { loadSources } from './sources';
 
 const PREFS = 'extensions.reference-pack.';
+/** Without a license, a pack holds the first sources that have a PDF. */
+const SAMPLE_SOURCES = 3;
 
 const byId = <K extends keyof HTMLElementTagNameMap>(tag: K, id: string): HTMLElementTagNameMap[K] => {
 	const element = document.getElementById(id);
@@ -62,6 +64,10 @@ class Dialog {
 		this.on('form', 'pack', 'submit', async () => {
 			const parent = await this.pick(t.pickPackFolder);
 			if (parent) await this.buildTo(parent);
+		});
+		this.on('button', 'sample', 'click', async () => {
+			const parent = await this.pick(t.pickPackFolder);
+			if (parent) await this.sampleTo(parent);
 		});
 		this.on('form', 'unlock', 'submit', () => this.unlock());
 		this.on('button', 'buy', 'click', () => this.zotero.launchURL(BUY_URL));
@@ -176,7 +182,7 @@ class Dialog {
 		const { sources } = this.loaded;
 		for (const element of document.querySelectorAll<HTMLButtonElement | HTMLInputElement | HTMLSelectElement>('button, input, select')) element.disabled = busy;
 		byId('button', 'export-files').disabled = busy || !sources.length;
-		byId('button', 'build').disabled = busy || !sources.some((source) => source.files.length);
+		for (const id of ['build', 'sample']) byId('button', id).disabled = busy || !sources.some((source) => source.files.length);
 		byId('button', 'cancel').disabled = false;
 	}
 
@@ -252,12 +258,26 @@ class Dialog {
 				label: form.label.trim(),
 				letter: form.letter,
 				maxBytes: form.limit * 1_000_000,
-				date: new Date().toLocaleDateString(t.date, { dateStyle: 'long' }),
+				date: this.today(),
 				language: this.language,
 			};
 			const { folder, result } = await exportPack(this.zotero, sources, parent, name, { options, wordIndex: form.wordIndex }, progress, signal);
 			return { folder, text: this.packText(result), notes: this.packNotes(result) };
 		});
+	}
+
+	/** Builds the whole pack with the first few sources, so that people see what they buy. */
+	async sampleTo(parent: string): Promise<void> {
+		await this.run(async (sources, name, progress, signal) => {
+			const some = sources.filter((source) => source.files.length).slice(0, SAMPLE_SOURCES);
+			const options = { title: name, subtitle: t.sampleLine(some.length), label: t.pack.label, letter: false, maxBytes: 0, date: this.today(), language: this.language };
+			const { folder, result } = await exportPack(this.zotero, some, parent, t.sampleName(name), { options, wordIndex: true }, progress, signal);
+			return { folder, text: `${this.packText(result)} ${t.sampleDone(some.length, sources.length)}`, notes: this.packNotes(result) };
+		});
+	}
+
+	private today(): string {
+		return new Date().toLocaleDateString(t.date, { dateStyle: 'long' });
 	}
 
 	private packText({ parts }: PackResult): string {

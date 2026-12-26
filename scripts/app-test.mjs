@@ -67,13 +67,13 @@ async function makeItems({ items, name }) {
 	return { id: collection.id, stored, uris: collection.getChildItems().map((item) => Zotero.URI.getItemURI(item)) };
 }
 
-async function act({ load, sort, files, pack, cancel }) {
+async function act({ load, sort, files, pack, sample, cancel }) {
 	const window = [...Services.wm.getEnumerator(null)].find((entry) => entry.referencePack);
 	const dialog = window.referencePack;
 	const text = (id) => window.document.getElementById(id).textContent;
 	if (sort) window.document.getElementById('sort').value = sort;
 	if (load) await dialog.load(load);
-	const work = files ? dialog.exportFilesTo(files) : pack ? dialog.buildTo(pack) : null;
+	const work = files ? dialog.exportFilesTo(files) : pack ? dialog.buildTo(pack) : sample ? dialog.sampleTo(sample) : null;
 	if (cancel) {
 		// Cancel only after the first file is there.
 		const drafts = async () => (await IOUtils.getChildren(files ?? pack)).filter((entry) => PathUtils.filename(entry).startsWith('.reference-pack-'));
@@ -165,6 +165,19 @@ async function testLanguage(language) {
 
 		await zotero.run(act, { pack: parent });
 		assert.deepEqual(await list(parent), [words.files], 'Nothing is built without a key');
+		const trial = path.join(folder, 'trial');
+		await mkdir(trial);
+		const extra = await zotero.run(makeItems, { items: [items[3], ...Array.from({ length: 5 }, (_, i) => ({ ...items[0], last: `Trial${i}` }))], name: 'Trial' });
+		const tried = await zotero.run(act, { load: { kind: 'collection', id: extra.id }, sort: 'author', sample: trial });
+		console.log(tried);
+		assert.equal(tried.offered, false, 'The sample must not unlock');
+		const [sampleFolder, ...others] = await list(trial);
+		assert.deepEqual(others, []);
+		assert.deepEqual(await list(path.join(trial, sampleFolder)), [words.docx, words.pdf].sort());
+		assert.equal((await inspect(await readFile(path.join(trial, sampleFolder, words.pdf)))).pages.length, 2 + 9, 'Cover, index and three sources of three pages');
+		await zotero.run(act, { load: { kind: 'collection', id }, sort: 'year' });
+		ok('free sample: a whole pack with three sources, still locked');
+
 		assert.ok((await zotero.run(unlock, { stub: true })).unlocked);
 		const full = await zotero.run(act, { pack: parent });
 		console.log(full);

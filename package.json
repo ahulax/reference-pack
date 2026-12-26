@@ -1,6 +1,6 @@
 {
   "name": "reference-pack",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "private": true,
   "description": "Numbered copies and one merged PDF of the sources you cite, for Zotero.",
   "license": "MIT",
