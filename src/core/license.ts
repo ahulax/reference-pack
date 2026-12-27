@@ -2,6 +2,15 @@ import { t } from './i18n';
 
 export const PRODUCT_ID = '_Etjbw5s03WQmsnajOIUYg==';
 export const BUY_URL = 'https://gumroad.com/l/pxqcw';
+const INTRO_URL = `${BUY_URL}/ZH2027`;
+/** The introductory price for Chinese readers ends with 15 January 2027, China time. */
+const INTRO_END = Date.parse('2027-01-16T00:00:00+08:00');
+
+/** Page and button text for buying a key. */
+export function buyOffer(now = Date.now()): { url: string; label: string } {
+	const intro = t.license.buyIntro !== '' && now < INTRO_END;
+	return intro ? { url: INTRO_URL, label: t.license.buyIntro } : { url: BUY_URL, label: t.window.buy };
+}
 
 export const VERIFY_URL = 'https://api.gumroad.com/v2/licenses/verify';
 

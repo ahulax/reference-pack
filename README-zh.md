@@ -39,6 +39,8 @@
 
 中文读者优惠价 9 美元，截至 2027 年 1 月 15 日：[使用优惠购买](https://gumroad.com/l/pxqcw/ZH2027)。
 
+2026 年 12 月 27 日，我们在 Gumroad 付款页面上将国家设为中国进行查看：页面提供银行卡支付（Visa、Mastercard、American Express、Discover），未看到支付宝或微信支付，并且页面使用 Google reCAPTCHA。我们无法在中国大陆境内测试，因此付款页面在那里可能打不开或无法使用，解锁（需要连接一次 api.gumroad.com）也可能如此。建议先使用免费功能，依赖付费功能前先确认付款页面能打开；如果付款或解锁失败，请写信至 paperworktools@atomicmail.ai。
+
 [在 Gumroad 购买许可证密钥](https://gumroad.com/l/pxqcw)，插件窗口内也有此链接。增加：
 
 - 合并为一个 PDF，带封面、可点击的目录和书签

@@ -56,3 +56,19 @@ test('no connection and no key', async () => {
 	assert.equal((await lib.verifyLicense('   ', request)).unlocked, false);
 	assert.equal(calls.length, 0);
 });
+
+test('the introductory price is only for Chinese and ends by itself', () => {
+	const before = Date.parse('2027-01-15T15:59:59Z');
+	const after = Date.parse('2027-01-15T16:00:00Z');
+	try {
+		assert.equal(lib.buyOffer(before).url, lib.BUY_URL);
+		assert.equal(lib.buyOffer(before).label, 'Buy a license key');
+		lib.setLanguage('zh');
+		assert.equal(lib.buyOffer(before).url, `${lib.BUY_URL}/ZH2027`);
+		assert.match(lib.buyOffer(before).label, /9 美元/);
+		assert.equal(lib.buyOffer(after).url, lib.BUY_URL);
+		assert.equal(lib.buyOffer(after).label, '购买许可证密钥');
+	} finally {
+		lib.setLanguage('en');
+	}
+});

@@ -2,7 +2,7 @@ import type { CheckResult } from '../core/check';
 import { describe } from '../core/describe';
 import type { Language } from '../core/i18n';
 import { languageOf, setLanguage, t } from '../core/i18n';
-import { BUY_URL, verifyLicense } from '../core/license';
+import { buyOffer, verifyLicense } from '../core/license';
 import type { SortOrder } from '../core/order';
 import type { PackResult } from '../core/pack';
 import type { Source } from '../core/types';
@@ -86,7 +86,8 @@ class Dialog {
 			if (parent) await this.sampleTo(parent);
 		});
 		this.on('form', 'unlock', 'submit', () => this.unlock());
-		this.on('button', 'buy', 'click', () => this.zotero.launchURL(BUY_URL));
+		byId('button', 'buy').textContent = buyOffer().label;
+		this.on('button', 'buy', 'click', () => this.zotero.launchURL(buyOffer().url));
 		this.on('button', 'cancel', 'click', () => this.cancel());
 		this.on('button', 'reveal', 'click', () => this.zotero.File.reveal(this.folder));
 		this.on('select', 'presets', 'change', () => {

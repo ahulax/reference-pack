@@ -199,6 +199,8 @@ const en = {
 	},
 
 	license: {
+		/** The button "buy" while an introductory price runs for this language, or empty. */
+		buyIntro: '',
 		empty: 'Paste your license key first.',
 		offline: 'Could not reach Gumroad. Check your internet connection and try again.',
 		busy: 'Gumroad cannot check keys right now. Try again in a few minutes.',
@@ -403,6 +405,7 @@ const zh: Texts = {
 	},
 
 	license: {
+		buyIntro: '以优惠价 9 美元购买（至 1 月 15 日）',
 		empty: '请先粘贴许可证密钥。',
 		offline: '无法连接 Gumroad。请检查网络连接后重试。',
 		busy: 'Gumroad 目前无法验证密钥，请过几分钟再试。',
